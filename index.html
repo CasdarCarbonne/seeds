@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CASDAR Carbonne — Prospection Montbernard · Carbonne · Auterive</title>
+  <title>CASDAR Carbonne — Montbernard · Carbonne · Auterive</title>
 
   <!-- Police Inter -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -65,7 +65,7 @@
     }
     .leaflet-popup-content {
       margin: 0;
-      min-width: 240px;
+      min-width: 245px;
     }
 
     .corridor-label {
@@ -78,6 +78,50 @@
       font-size: 11px;
       white-space: nowrap;
       box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+    }
+
+    .measure-tooltip {
+      background: rgba(15, 23, 42, 0.9);
+      color: #38bdf8;
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      border-radius: 6px;
+      padding: 2px 7px;
+      font-weight: 700;
+      font-size: 11px;
+      white-space: nowrap;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.25);
+    }
+
+    /* Poignées d'édition géométrique des limites d'îlots */
+    .vertex-handle {
+      width: 12px !important;
+      height: 12px !important;
+      margin-left: -6px !important;
+      margin-top: -6px !important;
+      background: #ffffff;
+      border: 2.5px solid #059669;
+      border-radius: 9999px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.4);
+      cursor: grab;
+    }
+    .vertex-handle:hover {
+      background: #10b981;
+      transform: scale(1.2);
+    }
+    .midpoint-handle {
+      width: 10px !important;
+      height: 10px !important;
+      margin-left: -5px !important;
+      margin-top: -5px !important;
+      background: rgba(16, 185, 129, 0.85);
+      border: 1.5px solid #ffffff;
+      border-radius: 9999px;
+      cursor: pointer;
+      opacity: 0.75;
+    }
+    .midpoint-handle:hover {
+      opacity: 1;
+      transform: scale(1.25);
     }
 
     input[type="range"] {
@@ -99,7 +143,7 @@
       </div>
       <div class="truncate">
         <h1 class="text-sm sm:text-base font-bold tracking-tight leading-tight truncate">
-          CASDAR Drone <span class="text-emerald-400">DJI Agras</span>
+          CASDAR <span class="text-emerald-400">Carbonne</span>
         </h1>
         <p class="text-[11px] text-slate-400 hidden sm:block truncate">
           Montbernard (31230) · Carbonne (31390) · Auterive (31190)
@@ -115,12 +159,15 @@
       <button onclick="flyToZone('auterive')" class="px-2.5 py-1 text-xs font-medium rounded-lg hover:bg-slate-700 text-slate-200 transition">Auterive</button>
     </div>
 
-    <!-- Statut Sync, Actualiser, Verrouillage PIN & Mode Présentation -->
+    <!-- Statut Sync, Clé Cloud, Actualiser, Adhésion, PIN Équipe & Présentation -->
     <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-      <!-- Pastille état Supabase -->
-      <div id="syncBadge" class="hidden md:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-slate-800 border border-slate-700 text-slate-300" title="État de la synchronisation">
+      <!-- Pastille état Supabase + bouton clé discret -->
+      <div class="hidden md:flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-slate-800 border border-slate-700 text-slate-300">
         <span id="syncDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
         <span id="syncText">Initialisation...</span>
+        <button id="btnCloudKeyConfig" onclick="openSbKeyModal()" class="ml-1 text-slate-400 hover:text-amber-400 transition" title="Configurer la clé Supabase anon (eyJ...)">
+          <i class="fa-solid fa-gear text-[10px]"></i>
+        </button>
       </div>
 
       <!-- Bouton Actualiser -->
@@ -128,10 +175,16 @@
         <i id="refreshIcon" class="fa-solid fa-arrows-rotate"></i>
       </button>
 
-      <!-- Bouton Verrouiller / Déverrouiller (PIN) -->
+      <!-- Bouton Profil Réservation / Adhésion -->
+      <button id="btnReservationMode" onclick="toggleReservationMode()" class="px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold bg-pink-600 hover:bg-pink-500 border border-pink-500 text-white transition flex items-center gap-1.5" title="Espace Adhésion / Demande d'intervention">
+        <i class="fa-solid fa-handshake-angle"></i>
+        <span id="resModeLabel" class="hidden sm:inline">Adhésion</span>
+      </button>
+
+      <!-- Bouton Verrouiller / Déverrouiller (PIN Équipe) -->
       <button id="btnLockMode" onclick="toggleLockMode()" class="px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-600 hover:bg-amber-500 border border-amber-500 text-white transition flex items-center gap-1.5" title="Déverrouiller l'édition avec le code PIN équipe">
         <i id="lockIcon" class="fa-solid fa-lock"></i>
-        <span id="lockLabel" class="hidden sm:inline">Déverrouiller (PIN)</span>
+        <span id="lockLabel" class="hidden sm:inline">PIN Équipe</span>
       </button>
 
       <!-- Bouton Mode Présentation -->
@@ -148,44 +201,92 @@
     <!-- ==================== PANNEAU LATÉRAL ==================== -->
     <aside id="sidebar" class="w-80 sm:w-96 bg-white border-r border-slate-200 flex flex-col z-20 shrink-0 absolute lg:relative inset-y-0 left-0 transform -translate-x-full lg:translate-x-0 transition-transform duration-200 shadow-xl lg:shadow-none">
 
-      <!-- Bandeau Mode Protégé (quand verrouillé) -->
+      <!-- Bandeau Mode Protégé (quand verrouillé en lecture seule) -->
       <div id="lockedBanner" class="px-3 py-2 bg-amber-50 border-b border-amber-200 flex items-center justify-between gap-2 text-xs text-amber-800 shrink-0">
         <span class="flex items-center gap-1.5 font-medium">
           <i class="fa-solid fa-shield-halved text-amber-600"></i> Mode lecture seule
         </span>
-        <button onclick="toggleLockMode()" class="px-2 py-0.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold text-[11px] transition">
-          PIN Équipe
-        </button>
+        <div class="flex items-center gap-1">
+          <button onclick="toggleReservationMode()" class="px-2 py-0.5 rounded-lg bg-pink-600 hover:bg-pink-700 text-white font-semibold text-[11px] transition">
+            Adhésion
+          </button>
+          <button onclick="toggleLockMode()" class="px-2 py-0.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold text-[11px] transition">
+            PIN Équipe
+          </button>
+        </div>
       </div>
 
-      <!-- Barre d'outils de prospection (visible uniquement quand déverrouillé) -->
+      <!-- Barre Profil Réservation / Adhésion (visible uniquement en mode Réservation) -->
+      <div id="reservationToolbar" class="hidden p-3 bg-pink-50 border-b border-pink-200 space-y-2 shrink-0">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-pink-800 flex items-center gap-1.5">
+            <i class="fa-solid fa-seedling"></i> Demande d'adhésion / Intervention
+          </span>
+          <button onclick="exitReservationMode()" class="text-[10px] font-semibold px-2 py-0.5 rounded-lg bg-pink-200/80 hover:bg-pink-300 text-pink-900 transition">Quitter</button>
+        </div>
+        <p class="text-[11px] text-pink-900/80 leading-snug">
+          Cliquez sur vos <strong>parcelles cadastrales</strong> sur la carte (ou utilisez la recherche cadastrale ci-dessous) pour composer votre îlot, puis validez votre demande.
+        </p>
+        <div class="p-2 rounded-xl bg-white border border-pink-200 flex items-center justify-between gap-2 text-xs">
+          <div>
+            <span id="resCadCount" class="font-bold text-pink-700">0 parcelle</span>
+            <span class="text-slate-400">·</span>
+            <span id="resCadHa" class="font-semibold text-slate-700">0.00 ha</span>
+          </div>
+          <div class="flex items-center gap-1">
+            <button onclick="clearMultiCadastreSelection()" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-semibold" title="Vider la sélection">Vider</button>
+            <button onclick="openReservationFormModal()" class="px-2.5 py-1 rounded-lg bg-pink-600 hover:bg-pink-500 text-white text-[11px] font-semibold transition">
+              Valider ma demande
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Barre d'outils de prospection Équipe (visible uniquement quand déverrouillé PIN 3181) -->
       <div id="prospectionToolbar" class="hidden p-3 bg-emerald-50/70 border-b border-emerald-200 space-y-2 shrink-0">
         <div class="flex items-center justify-between">
           <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-800 flex items-center gap-1.5">
             <i class="fa-solid fa-pen-ruler"></i> Outils de prospection
           </span>
-          <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-200/70 text-emerald-900">Édition active</span>
+          <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-200/70 text-emerald-900">Édition Équipe</span>
         </div>
-        <div class="grid grid-cols-2 gap-2">
-          <button id="btnToolCadastre" onclick="setTool('cadastre')" class="px-2.5 py-2 rounded-xl text-xs font-semibold bg-white hover:bg-emerald-100 border border-emerald-300 text-emerald-800 transition flex items-center justify-center gap-1.5 shadow-xs">
-            <i class="fa-solid fa-crosshairs"></i> Cadastre (Clic)
+        <div class="grid grid-cols-3 gap-1.5">
+          <button id="btnToolCadastre" onclick="setTool('cadastre')" class="px-2 py-2 rounded-xl text-[11px] font-semibold bg-white hover:bg-emerald-100 border border-emerald-300 text-emerald-800 transition flex items-center justify-center gap-1 shadow-xs" title="Sélectionner une ou plusieurs parcelles cadastrales pour créer un îlot">
+            <i class="fa-solid fa-crosshairs"></i> Cadastre+
           </button>
-          <button id="btnToolPolygon" onclick="setTool('polygon')" class="px-2.5 py-2 rounded-xl text-xs font-semibold bg-white hover:bg-emerald-100 border border-emerald-300 text-emerald-800 transition flex items-center justify-center gap-1.5 shadow-xs">
-            <i class="fa-solid fa-draw-polygon"></i> Tracer un îlot
+          <button id="btnToolPolygon" onclick="setTool('polygon')" class="px-2 py-2 rounded-xl text-[11px] font-semibold bg-white hover:bg-emerald-100 border border-emerald-300 text-emerald-800 transition flex items-center justify-center gap-1 shadow-xs" title="Tracer librement un îlot polygone">
+            <i class="fa-solid fa-draw-polygon"></i> Tracer îlot
+          </button>
+          <button id="btnToolMerge" onclick="setTool('merge')" class="px-2 py-2 rounded-xl text-[11px] font-semibold bg-white hover:bg-emerald-100 border border-emerald-300 text-emerald-800 transition flex items-center justify-center gap-1 shadow-xs" title="Regrouper plusieurs îlots existants ayant le même statut">
+            <i class="fa-solid fa-object-group"></i> Regrouper
           </button>
         </div>
-        <!-- Aide contextuelle outil actif -->
-        <div id="toolHelperBox" class="hidden p-2 rounded-xl bg-white border border-emerald-200 text-[11px] text-slate-700 flex items-center justify-between gap-2">
-          <span id="toolHelperText" class="leading-snug">Cliquez sur la carte...</span>
-          <div class="flex items-center gap-1 shrink-0">
-            <button id="btnFinishDraw" onclick="finishPolygonDraw()" class="hidden px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-[11px]">Terminer</button>
-            <button onclick="setTool('none')" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px]">Annuler</button>
+
+        <!-- Aide contextuelle outil actif (Multi-cadastre / Polygone / Fusion / Édition limites) -->
+        <div id="toolHelperBox" class="hidden p-2.5 rounded-xl bg-white border border-emerald-300 text-[11px] text-slate-700 space-y-2 shadow-xs">
+          <div id="toolHelperText" class="leading-snug font-medium text-slate-700">Cliquez sur la carte...</div>
+          <div class="flex items-center justify-end gap-1.5 flex-wrap">
+            <button id="btnCreateMultiCad" onclick="createIlotFromMultiCadastre()" class="hidden px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-[11px]">
+              Créer l'îlot
+            </button>
+            <button id="btnFinishDraw" onclick="finishPolygonDraw()" class="hidden px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-[11px]">
+              Terminer tracé
+            </button>
+            <button id="btnConfirmMerge" onclick="executeMergeIlots()" class="hidden px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-[11px]">
+              Fusionner la sélection
+            </button>
+            <button id="btnSaveGeometry" onclick="saveGeometryEdit()" class="hidden px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-[11px]">
+              <i class="fa-solid fa-check mr-1"></i>Enregistrer limites
+            </button>
+            <button onclick="cancelActiveTool()" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px]">
+              Annuler
+            </button>
           </div>
         </div>
       </div>
 
       <!-- Contenu scrollable du panneau latéral -->
-      <div class="flex-1 overflow-y-auto custom-scroll p-3 space-y-4">
+      <div class="flex-1 overflow-y-auto custom-scroll p-3 space-y-3.5">
 
         <!-- Zooms rapides (visibles sur mobile / tablette) -->
         <div class="xl:hidden grid grid-cols-2 gap-1.5">
@@ -195,153 +296,236 @@
           <button onclick="flyToZone('auterive')" class="px-2 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700">Auterive</button>
         </div>
 
-        <!-- Accordéon Couches Cartographiques -->
+        <!-- Accordéon Recherche Cadastrale -->
+        <details class="bg-slate-50 rounded-2xl border border-slate-200 overflow-hidden">
+          <summary class="px-3.5 py-2.5 text-xs font-bold uppercase tracking-wider text-slate-700 cursor-pointer flex items-center justify-between bg-slate-100/70 hover:bg-slate-100">
+            <span class="flex items-center gap-2"><i class="fa-solid fa-magnifying-glass-location text-emerald-600"></i> Recherche Cadastrale</span>
+            <i class="fa-solid fa-chevron-down text-[10px] text-slate-400"></i>
+          </summary>
+          <form onsubmit="searchCadastreParcel(event)" class="p-3 space-y-2 text-xs">
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">Commune ou Code INSEE / CP *</label>
+              <input type="text" id="searchCadCommune" required placeholder="Ex: Carbonne ou 31390" class="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">Section *</label>
+                <input type="text" id="searchCadSection" required maxlength="3" placeholder="Ex: B ou 0B" class="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white uppercase focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">Numéro *</label>
+                <input type="text" id="searchCadNumero" required maxlength="4" placeholder="Ex: 142" class="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              </div>
+            </div>
+            <button type="submit" id="btnSearchCadSubmit" class="w-full py-1.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold transition flex items-center justify-center gap-1.5">
+              <i class="fa-solid fa-crosshairs"></i> Centrer sur la parcelle
+            </button>
+          </form>
+        </details>
+
+        <!-- Accordéon Couches Cartographiques (Photo & Plan IGN opacifiables + Couloir) -->
         <details open class="bg-slate-50 rounded-2xl border border-slate-200 overflow-hidden">
           <summary class="px-3.5 py-2.5 text-xs font-bold uppercase tracking-wider text-slate-700 cursor-pointer flex items-center justify-between bg-slate-100/70 hover:bg-slate-100">
             <span class="flex items-center gap-2"><i class="fa-solid fa-layer-group text-emerald-600"></i> Fonds & Couches IGN</span>
             <i class="fa-solid fa-chevron-down text-[10px] text-slate-400"></i>
           </summary>
-          <div class="p-3 space-y-3 text-xs">
-            <!-- Fonds de carte -->
-            <div class="space-y-1.5">
-              <p class="text-[11px] font-semibold text-slate-500 uppercase">Fond de carte</p>
-              <div class="grid grid-cols-3 gap-1.5">
-                <label class="cursor-pointer">
-                  <input type="radio" name="basemap" value="ortho" checked onchange="setBasemap('ortho')" class="peer sr-only" />
-                  <div class="text-center py-1.5 px-1 rounded-xl border border-slate-200 bg-white peer-checked:bg-emerald-600 peer-checked:text-white peer-checked:border-emerald-600 font-medium transition">Photo IGN</div>
+          <div class="p-3 space-y-2.5 text-xs">
+
+            <!-- Afficher / Masquer le couloir -->
+            <div class="flex items-center justify-between pb-2 border-b border-slate-200">
+              <label class="flex items-center gap-2 cursor-pointer font-semibold text-emerald-800">
+                <input type="checkbox" id="chkCorridor" checked onchange="toggleCorridor(this.checked)" class="rounded text-emerald-600 focus:ring-emerald-500" />
+                <span>Afficher le couloir (31)</span>
+              </label>
+              <span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-semibold">Repère</span>
+            </div>
+
+            <!-- Fonds & Cartes IGN opacifiables -->
+            <p class="text-[11px] font-semibold text-slate-500 uppercase">Fonds & Cartes IGN (Opacifiables)</p>
+
+            <!-- Photo IGN -->
+            <div class="space-y-1">
+              <div class="flex items-center justify-between">
+                <label class="flex items-center gap-2 cursor-pointer font-medium text-slate-700">
+                  <input type="checkbox" id="chkOrtho" checked onchange="toggleOverlay('ortho', this.checked)" class="rounded text-emerald-600 focus:ring-emerald-500" />
+                  <span>Photo IGN (Orthophoto)</span>
                 </label>
-                <label class="cursor-pointer">
-                  <input type="radio" name="basemap" value="plan" onchange="setBasemap('plan')" class="peer sr-only" />
-                  <div class="text-center py-1.5 px-1 rounded-xl border border-slate-200 bg-white peer-checked:bg-emerald-600 peer-checked:text-white peer-checked:border-emerald-600 font-medium transition">Plan IGN</div>
-                </label>
-                <label class="cursor-pointer">
-                  <input type="radio" name="basemap" value="osm" onchange="setBasemap('osm')" class="peer sr-only" />
-                  <div class="text-center py-1.5 px-1 rounded-xl border border-slate-200 bg-white peer-checked:bg-emerald-600 peer-checked:text-white peer-checked:border-emerald-600 font-medium transition">OSM</div>
-                </label>
+                <span id="lblOpOrtho" class="text-[10px] font-mono text-slate-500">100%</span>
               </div>
+              <input type="range" min="0" max="100" value="100" oninput="setOverlayOpacity('ortho', this.value)" class="w-full h-1.5 bg-slate-200 rounded-lg cursor-pointer" />
+            </div>
+
+            <!-- Plan IGN -->
+            <div class="space-y-1">
+              <div class="flex items-center justify-between">
+                <label class="flex items-center gap-2 cursor-pointer font-medium text-slate-700">
+                  <input type="checkbox" id="chkPlan" onchange="toggleOverlay('plan', this.checked)" class="rounded text-emerald-600 focus:ring-emerald-500" />
+                  <span>Plan IGN v2</span>
+                </label>
+                <span id="lblOpPlan" class="text-[10px] font-mono text-slate-500">70%</span>
+              </div>
+              <input type="range" min="0" max="100" value="70" oninput="setOverlayOpacity('plan', this.value)" class="w-full h-1.5 bg-slate-200 rounded-lg cursor-pointer" />
+            </div>
+
+            <!-- Fond OSM de secours -->
+            <div class="flex items-center justify-between pt-0.5">
+              <label class="flex items-center gap-2 cursor-pointer font-medium text-slate-600">
+                <input type="checkbox" id="chkOsm" checked onchange="toggleOverlay('osm', this.checked)" class="rounded text-emerald-600 focus:ring-emerald-500" />
+                <span>Fond OpenStreetMap (sous-couche)</span>
+              </label>
             </div>
 
             <hr class="border-slate-200" />
 
-            <!-- Couches superposables -->
-            <div class="space-y-2.5">
-              <p class="text-[11px] font-semibold text-slate-500 uppercase">Couches superposables</p>
+            <!-- Couches métiers superposables -->
+            <p class="text-[11px] font-semibold text-slate-500 uppercase">Couches métiers</p>
 
-              <!-- 1. Couche Routière -->
-              <div class="space-y-1">
-                <div class="flex items-center justify-between">
-                  <label class="flex items-center gap-2 cursor-pointer font-medium text-slate-700">
-                    <input type="checkbox" id="chkRoads" onchange="toggleOverlay('roads', this.checked)" class="rounded text-emerald-600 focus:ring-emerald-500" />
-                    <span>Couche Routière (IGN)</span>
-                  </label>
-                  <span id="lblOpRoads" class="text-[10px] font-mono text-slate-500">80%</span>
-                </div>
-                <input type="range" min="0" max="100" value="80" oninput="setOverlayOpacity('roads', this.value)" class="w-full h-1.5 bg-slate-200 rounded-lg cursor-pointer" />
+            <!-- 1. Couche Routière -->
+            <div class="space-y-1">
+              <div class="flex items-center justify-between">
+                <label class="flex items-center gap-2 cursor-pointer font-medium text-slate-700">
+                  <input type="checkbox" id="chkRoads" onchange="toggleOverlay('roads', this.checked)" class="rounded text-emerald-600 focus:ring-emerald-500" />
+                  <span>Couche Routière (IGN)</span>
+                </label>
+                <span id="lblOpRoads" class="text-[10px] font-mono text-slate-500">80%</span>
               </div>
+              <input type="range" min="0" max="100" value="80" oninput="setOverlayOpacity('roads', this.value)" class="w-full h-1.5 bg-slate-200 rounded-lg cursor-pointer" />
+            </div>
 
-              <!-- 2. Restrictions UAS -->
-              <div class="space-y-1">
-                <div class="flex items-center justify-between">
-                  <label class="flex items-center gap-2 cursor-pointer font-medium text-slate-700">
-                    <input type="checkbox" id="chkUas" checked onchange="toggleOverlay('uas', this.checked)" class="rounded text-emerald-600 focus:ring-emerald-500" />
-                    <span>Restrictions UAS (Drone)</span>
-                  </label>
-                  <span id="lblOpUas" class="text-[10px] font-mono text-slate-500">55%</span>
-                </div>
-                <input type="range" min="0" max="100" value="55" oninput="setOverlayOpacity('uas', this.value)" class="w-full h-1.5 bg-slate-200 rounded-lg cursor-pointer" />
+            <!-- 2. Restrictions UAS -->
+            <div class="space-y-1">
+              <div class="flex items-center justify-between">
+                <label class="flex items-center gap-2 cursor-pointer font-medium text-slate-700">
+                  <input type="checkbox" id="chkUas" checked onchange="toggleOverlay('uas', this.checked)" class="rounded text-emerald-600 focus:ring-emerald-500" />
+                  <span>Restrictions UAS (Drone)</span>
+                </label>
+                <span id="lblOpUas" class="text-[10px] font-mono text-slate-500">55%</span>
               </div>
+              <input type="range" min="0" max="100" value="55" oninput="setOverlayOpacity('uas', this.value)" class="w-full h-1.5 bg-slate-200 rounded-lg cursor-pointer" />
+            </div>
 
-              <!-- 3. RPG -->
-              <div class="space-y-1">
-                <div class="flex items-center justify-between">
+            <!-- 3. RPG + Bouton Légende & Source -->
+            <div class="space-y-1">
+              <div class="flex items-center justify-between">
+                <div class="flex items-center gap-1.5">
                   <label class="flex items-center gap-2 cursor-pointer font-medium text-slate-700">
                     <input type="checkbox" id="chkRpg" onchange="toggleOverlay('rpg', this.checked)" class="rounded text-emerald-600 focus:ring-emerald-500" />
                     <span>RPG (Parcelles agricoles)</span>
                   </label>
-                  <span id="lblOpRpg" class="text-[10px] font-mono text-slate-500">60%</span>
+                  <button type="button" onclick="openRpgLegendModal()" class="px-1.5 py-0.5 rounded-md bg-amber-100 hover:bg-amber-200 text-amber-800 text-[10px] font-semibold transition" title="Voir la légende et la source de la carte RPG">
+                    <i class="fa-solid fa-circle-info"></i> Légende
+                  </button>
                 </div>
-                <input type="range" min="0" max="100" value="60" oninput="setOverlayOpacity('rpg', this.value)" class="w-full h-1.5 bg-slate-200 rounded-lg cursor-pointer" />
+                <span id="lblOpRpg" class="text-[10px] font-mono text-slate-500">60%</span>
               </div>
+              <input type="range" min="0" max="100" value="60" oninput="setOverlayOpacity('rpg', this.value)" class="w-full h-1.5 bg-slate-200 rounded-lg cursor-pointer" />
+            </div>
 
-              <!-- 4. Cadastre -->
-              <div class="space-y-1">
-                <div class="flex items-center justify-between">
-                  <label class="flex items-center gap-2 cursor-pointer font-medium text-slate-700">
-                    <input type="checkbox" id="chkCadastre" onchange="toggleOverlay('cadastre', this.checked)" class="rounded text-emerald-600 focus:ring-emerald-500" />
-                    <span>Cadastre (Parcellaire)</span>
-                  </label>
-                  <span id="lblOpCadastre" class="text-[10px] font-mono text-slate-500">70%</span>
-                </div>
-                <input type="range" min="0" max="100" value="70" oninput="setOverlayOpacity('cadastre', this.value)" class="w-full h-1.5 bg-slate-200 rounded-lg cursor-pointer" />
+            <!-- 4. Cadastre -->
+            <div class="space-y-1">
+              <div class="flex items-center justify-between">
+                <label class="flex items-center gap-2 cursor-pointer font-medium text-slate-700">
+                  <input type="checkbox" id="chkCadastre" onchange="toggleOverlay('cadastre', this.checked)" class="rounded text-emerald-600 focus:ring-emerald-500" />
+                  <span>Cadastre (Parcellaire)</span>
+                </label>
+                <span id="lblOpCadastre" class="text-[10px] font-mono text-slate-500">70%</span>
               </div>
+              <input type="range" min="0" max="100" value="70" oninput="setOverlayOpacity('cadastre', this.value)" class="w-full h-1.5 bg-slate-200 rounded-lg cursor-pointer" />
             </div>
           </div>
         </details>
 
-        <!-- Section Parcelles & Filtres -->
+        <!-- Section Parcelles, Filtres, Opacité & Organisation par Commune -->
         <div class="space-y-2.5">
           <div class="flex items-center justify-between">
             <h2 class="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
-              <i class="fa-solid fa-map-location-dot text-emerald-600"></i> Îlots prospectés
+              <i class="fa-solid fa-map-location-dot text-emerald-600"></i> Îlots
               <span id="parcelCountBadge" class="px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-700 text-[10px]">0</span>
             </h2>
-            <span id="totalHaBadge" class="text-[11px] font-semibold text-emerald-700">0 ha</span>
+            <div class="flex items-center gap-1.5">
+              <span id="totalHaBadge" class="text-[11px] font-semibold text-emerald-700">0 ha</span>
+              <button id="btnToggleGroupCommune" onclick="toggleGroupByCommune()" class="px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 text-[10px] font-semibold hover:bg-emerald-200 transition" title="Basculer entre l'arborescence par commune et la liste simple">
+                <i class="fa-solid fa-folder-tree mr-0.5"></i> Communes
+              </button>
+            </div>
           </div>
 
-          <!-- Onglets de filtrage -->
-          <div class="grid grid-cols-5 gap-1 bg-slate-100 p-1 rounded-xl text-[11px] font-semibold">
-            <button id="tab-all" onclick="setStatusTab('all')" class="py-1.5 rounded-lg bg-white text-slate-800 shadow-xs transition">Toutes</button>
-            <button id="tab-valide" onclick="setStatusTab('valide')" class="py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition">Validé</button>
-            <button id="tab-a_verifier" onclick="setStatusTab('a_verifier')" class="py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition">À vérif.</button>
-            <button id="tab-ecartee" onclick="setStatusTab('ecartee')" class="py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition">Écartée</button>
-            <button id="tab-trash" onclick="setStatusTab('trash')" class="py-1.5 rounded-lg text-slate-600 hover:text-red-600 transition flex items-center justify-center gap-0.5" title="Corbeille">
-              <i class="fa-solid fa-trash-can text-[10px]"></i>
+          <!-- Barre de recherche instantanée dans les îlots -->
+          <div class="relative">
+            <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+            <input type="text" id="parcelSearchInput" oninput="handleParcelSearch(this.value)" placeholder="Rechercher îlot, commune, section, culture..." class="w-full pl-8 pr-7 py-1.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            <button id="btnClearParcelSearch" onclick="clearParcelSearch()" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+
+          <!-- Filtre de statut + Corbeille -->
+          <div class="flex items-center gap-1.5">
+            <select id="statusFilterSelect" onchange="setStatusTab(this.value)" class="flex-1 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-100 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+              <option value="all">Tous les statuts actifs</option>
+              <optgroup label="Statut Prospection">
+                <option value="valide">🟢 Validée (Vert)</option>
+                <option value="a_verifier">🟡 À vérifier (Jaune)</option>
+                <option value="ecartee">🟠 Écartée (Orange)</option>
+                <option value="interdiction">🔴 Interdiction drone (Rouge)</option>
+              </optgroup>
+              <optgroup label="Statut Adhésion & Collectif">
+                <option value="adhesion_validee">🟣 Adhésion validée (Violet)</option>
+                <option value="demande_adhesion">🌸 Demande d'adhésion (Rose)</option>
+                <option value="operationnel">🔵 Opérationnel / Intervention (Bleu)</option>
+              </optgroup>
+            </select>
+            <button id="tab-trash" onclick="setStatusTab(activeTab === 'trash' ? 'all' : 'trash')" class="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-100 hover:bg-red-50 text-xs font-semibold text-slate-600 hover:text-red-600 transition flex items-center gap-1 shrink-0" title="Voir la corbeille">
+              <i class="fa-solid fa-trash-can text-[11px]"></i>
               <span id="trashTabCount">0</span>
             </button>
           </div>
 
-          <!-- Bloc Opacité des îlots (uniquement visible dans l'onglet Toutes) -->
-          <div id="parcelOpacityBlock" class="p-3 bg-slate-50 rounded-2xl border border-slate-200 space-y-2 text-xs">
-            <div class="flex items-center justify-between">
-              <span class="text-[11px] font-bold text-slate-700 flex items-center gap-1.5">
-                <i class="fa-solid fa-droplet text-emerald-600"></i> Opacité des îlots
-              </span>
+          <!-- Accordéon Opacité des îlots (Générale + 7 statuts) -->
+          <details id="parcelOpacityBlock" class="bg-slate-50 rounded-2xl border border-slate-200 overflow-hidden text-xs">
+            <summary class="px-3 py-2 cursor-pointer flex items-center justify-between font-bold text-[11px] text-slate-700 hover:bg-slate-100">
+              <span class="flex items-center gap-1.5"><i class="fa-solid fa-droplet text-emerald-600"></i> Opacité des îlots</span>
               <span id="lblOpAll" class="text-[10px] font-mono text-slate-500">40%</span>
-            </div>
-            <!-- Curseur Général -->
-            <div class="space-y-0.5">
-              <div class="flex justify-between text-[10px] text-slate-500 font-medium">
-                <span>Générale (tous les statuts)</span>
-              </div>
-              <input id="sliderOpAll" type="range" min="0" max="100" value="40" oninput="setAllParcelOpacity(this.value)" class="w-full h-1.5 bg-slate-200 rounded-lg cursor-pointer" />
-            </div>
-            <!-- 3 curseurs indépendants -->
-            <div class="grid grid-cols-3 gap-2 pt-1 border-t border-slate-200">
+            </summary>
+            <div class="p-3 pt-1 space-y-2 border-t border-slate-200/80">
               <div class="space-y-0.5">
-                <div class="flex justify-between text-[10px]">
-                  <span class="font-semibold text-green-700">Validé</span>
-                  <span id="lblOpValide" class="font-mono text-slate-500">40%</span>
-                </div>
-                <input id="sliderOpValide" type="range" min="0" max="100" value="40" oninput="setStatusParcelOpacity('valide', this.value)" class="w-full h-1 bg-slate-200 rounded-lg cursor-pointer" />
+                <span class="text-[10px] text-slate-500 font-medium">Générale (tous les statuts)</span>
+                <input id="sliderOpAll" type="range" min="0" max="100" value="40" oninput="setAllParcelOpacity(this.value)" class="w-full h-1.5 bg-slate-200 rounded-lg cursor-pointer" />
               </div>
-              <div class="space-y-0.5">
-                <div class="flex justify-between text-[10px]">
-                  <span class="font-semibold text-amber-700">À vérif.</span>
-                  <span id="lblOpVerifier" class="font-mono text-slate-500">40%</span>
+              <div class="grid grid-cols-2 gap-x-3 gap-y-1.5 pt-1 border-t border-slate-200 text-[10px]">
+                <div>
+                  <div class="flex justify-between"><span class="font-semibold text-green-700">Validée</span><span id="lblOp-valide" class="font-mono text-slate-500">40%</span></div>
+                  <input id="sliderOp-valide" type="range" min="0" max="100" value="40" oninput="setStatusParcelOpacity('valide', this.value)" class="w-full h-1 bg-slate-200 rounded-lg cursor-pointer" />
                 </div>
-                <input id="sliderOpVerifier" type="range" min="0" max="100" value="40" oninput="setStatusParcelOpacity('a_verifier', this.value)" class="w-full h-1 bg-slate-200 rounded-lg cursor-pointer" />
-              </div>
-              <div class="space-y-0.5">
-                <div class="flex justify-between text-[10px]">
-                  <span class="font-semibold text-red-700">Écartée</span>
-                  <span id="lblOpEcartee" class="font-mono text-slate-500">40%</span>
+                <div>
+                  <div class="flex justify-between"><span class="font-semibold text-yellow-600">À vérifier</span><span id="lblOp-a_verifier" class="font-mono text-slate-500">40%</span></div>
+                  <input id="sliderOp-a_verifier" type="range" min="0" max="100" value="40" oninput="setStatusParcelOpacity('a_verifier', this.value)" class="w-full h-1 bg-slate-200 rounded-lg cursor-pointer" />
                 </div>
-                <input id="sliderOpEcartee" type="range" min="0" max="100" value="40" oninput="setStatusParcelOpacity('ecartee', this.value)" class="w-full h-1 bg-slate-200 rounded-lg cursor-pointer" />
+                <div>
+                  <div class="flex justify-between"><span class="font-semibold text-orange-600">Écartée</span><span id="lblOp-ecartee" class="font-mono text-slate-500">40%</span></div>
+                  <input id="sliderOp-ecartee" type="range" min="0" max="100" value="40" oninput="setStatusParcelOpacity('ecartee', this.value)" class="w-full h-1 bg-slate-200 rounded-lg cursor-pointer" />
+                </div>
+                <div>
+                  <div class="flex justify-between"><span class="font-semibold text-red-600">Interdiction</span><span id="lblOp-interdiction" class="font-mono text-slate-500">40%</span></div>
+                  <input id="sliderOp-interdiction" type="range" min="0" max="100" value="40" oninput="setStatusParcelOpacity('interdiction', this.value)" class="w-full h-1 bg-slate-200 rounded-lg cursor-pointer" />
+                </div>
+                <div>
+                  <div class="flex justify-between"><span class="font-semibold text-purple-700">Adh. validée</span><span id="lblOp-adhesion_validee" class="font-mono text-slate-500">40%</span></div>
+                  <input id="sliderOp-adhesion_validee" type="range" min="0" max="100" value="40" oninput="setStatusParcelOpacity('adhesion_validee', this.value)" class="w-full h-1 bg-slate-200 rounded-lg cursor-pointer" />
+                </div>
+                <div>
+                  <div class="flex justify-between"><span class="font-semibold text-pink-600">Dem. adhésion</span><span id="lblOp-demande_adhesion" class="font-mono text-slate-500">40%</span></div>
+                  <input id="sliderOp-demande_adhesion" type="range" min="0" max="100" value="40" oninput="setStatusParcelOpacity('demande_adhesion', this.value)" class="w-full h-1 bg-slate-200 rounded-lg cursor-pointer" />
+                </div>
+                <div class="col-span-2">
+                  <div class="flex justify-between"><span class="font-semibold text-sky-700">Opérationnel (Intervention demandée)</span><span id="lblOp-operationnel" class="font-mono text-slate-500">40%</span></div>
+                  <input id="sliderOp-operationnel" type="range" min="0" max="100" value="40" oninput="setStatusParcelOpacity('operationnel', this.value)" class="w-full h-1 bg-slate-200 rounded-lg cursor-pointer" />
+                </div>
               </div>
             </div>
-          </div>
+          </details>
 
-          <!-- Liste des parcelles -->
+          <!-- Liste / Arborescence des parcelles -->
           <div id="parcelListContainer" class="space-y-2 pb-4">
             <!-- Injecté par JS -->
           </div>
@@ -367,9 +551,31 @@
     <main class="flex-1 relative h-full w-full min-w-0">
       <div id="map"></div>
 
+      <!-- Barre d'outils flottante : Règle de mesure (Distances & Aires) -->
+      <div class="absolute top-3 right-3 z-[450] flex flex-col items-end gap-1.5">
+        <div class="bg-white/95 backdrop-blur rounded-2xl shadow-lg border border-slate-200 p-1 flex items-center gap-1">
+          <button id="btnMeasureDist" onclick="toggleMeasureTool('distance')" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-100 transition flex items-center gap-1.5" title="Mesurer une distance (m / km)">
+            <i class="fa-solid fa-ruler text-sky-600"></i> <span class="hidden sm:inline">Distance</span>
+          </button>
+          <button id="btnMeasureArea" onclick="toggleMeasureTool('area')" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-100 transition flex items-center gap-1.5" title="Mesurer une aire / surface (ha / m²)">
+            <i class="fa-solid fa-vector-square text-emerald-600"></i> <span class="hidden sm:inline">Surface</span>
+          </button>
+          <button id="btnMeasureClear" onclick="clearMeasurements()" class="hidden px-2 py-1.5 rounded-xl text-xs font-semibold text-red-600 hover:bg-red-50 transition" title="Effacer les mesures">
+            <i class="fa-solid fa-eraser"></i>
+          </button>
+        </div>
+        <!-- Résultat en direct de la règle -->
+        <div id="measureInfoBox" class="hidden bg-slate-900/90 text-white px-3 py-2 rounded-xl shadow-lg text-xs border border-slate-700 max-w-xs">
+          <div id="measureInfoText" class="font-semibold text-sky-300">Cliquez sur la carte pour mesurer...</div>
+          <div class="flex items-center justify-end gap-2 mt-1.5">
+            <button onclick="finishMeasurement()" class="px-2 py-0.5 rounded bg-sky-600 hover:bg-sky-500 text-[11px] font-semibold">Figer</button>
+            <button onclick="clearMeasurements()" class="px-2 py-0.5 rounded bg-slate-700 hover:bg-slate-600 text-[11px] font-semibold">Fermer</button>
+          </div>
+        </div>
+      </div>
+
       <!-- Bandeau Mode Présentation (masqué par défaut) -->
-      <div id="presentationBar" class="hidden absolute bottom-5 left-1/2 -translate-x-1/2 z-[500] bg-slate-900/95 backdrop-blur text-white px-4 py-3 rounded-2xl shadow-2xl border border-slate-700/80 flex flex-wrap items-center justify-between gap-4 max-w-[95%] w-[680px]">
-        <!-- Stats clés -->
+      <div id="presentationBar" class="hidden absolute bottom-5 left-1/2 -translate-x-1/2 z-[500] bg-slate-900/95 backdrop-blur text-white px-4 py-3 rounded-2xl shadow-2xl border border-slate-700/80 flex flex-wrap items-center justify-between gap-4 max-w-[95%] w-[720px]">
         <div class="flex items-center gap-4 text-xs">
           <div>
             <span class="text-slate-400 block text-[10px] uppercase">Total îlots</span>
@@ -382,17 +588,16 @@
           </div>
           <div class="h-6 w-px bg-slate-700"></div>
           <div>
-            <span class="text-slate-400 block text-[10px] uppercase">Validés</span>
+            <span class="text-slate-400 block text-[10px] uppercase">Validées / Adhésions</span>
             <span id="presValideCount" class="font-bold text-sm text-green-400">0</span>
           </div>
         </div>
 
-        <!-- Navigation parcelle par parcelle -->
         <div class="flex items-center gap-2">
           <button onclick="presNavigate(-1)" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold transition flex items-center gap-1">
             <i class="fa-solid fa-chevron-left"></i> Préc.
           </button>
-          <select id="presParcelSelect" onchange="presSelectParcel(this.value)" class="bg-slate-800 border border-slate-700 text-white text-xs rounded-xl px-2.5 py-1.5 max-w-[180px] focus:outline-none focus:ring-2 focus:ring-emerald-500">
+          <select id="presParcelSelect" onchange="presSelectParcel(this.value)" class="bg-slate-800 border border-slate-700 text-white text-xs rounded-xl px-2.5 py-1.5 max-w-[200px] focus:outline-none focus:ring-2 focus:ring-emerald-500">
             <option value="">Aucun îlot</option>
           </select>
           <button onclick="presNavigate(1)" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold transition flex items-center gap-1">
@@ -414,7 +619,7 @@
           <i class="fa-solid fa-xmark"></i>
         </button>
       </div>
-      <p class="text-xs text-slate-600">Saisissez le code PIN du groupe CASDAR pour activer le tracé, la modification et la suppression d'îlots.</p>
+      <p class="text-xs text-slate-600">Saisissez le code PIN de l'équipe CASDAR Carbonne pour activer l'édition complète, la modification des limites et le regroupement d'îlots.</p>
       <form onsubmit="submitPin(event)" class="space-y-3">
         <input type="password" id="pinInput" inputmode="numeric" maxlength="8" placeholder="••••" required class="w-full text-center tracking-[0.5em] text-lg font-mono font-bold px-3 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
         <p id="pinErrorMsg" class="hidden text-xs text-red-600 font-medium text-center">Code PIN incorrect.</p>
@@ -426,12 +631,96 @@
     </div>
   </div>
 
-  <!-- ==================== MODALE ÉDITION PARCELLE ==================== -->
+  <!-- ==================== MODALE CODE ACCÈS PROFIL RÉSERVATION / ADHÉSION ==================== -->
+  <div id="resPinModal" class="hidden fixed inset-0 z-[1100] bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-xs w-full p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+          <i class="fa-solid fa-handshake-angle text-pink-600"></i> Accès Adhésion
+        </h3>
+        <button onclick="closeResPinModal()" class="p-1 rounded-lg text-slate-400 hover:text-slate-700">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <p class="text-xs text-slate-600">Saisissez le code d'accès Agriculteur / Collectif pour sélectionner vos parcelles cadastrales et déposer une demande d'adhésion ou d'intervention.</p>
+      <form onsubmit="submitResPin(event)" class="space-y-3">
+        <input type="password" id="resPinInput" inputmode="numeric" maxlength="8" placeholder="••••" required class="w-full text-center tracking-[0.5em] text-lg font-mono font-bold px-3 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-pink-500" />
+        <p id="resPinErrorMsg" class="hidden text-xs text-red-600 font-medium text-center">Code d'accès incorrect.</p>
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" onclick="closeResPinModal()" class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition">Annuler</button>
+          <button type="submit" class="px-4 py-2 rounded-xl text-xs font-semibold bg-pink-600 hover:bg-pink-500 text-white transition">Continuer</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODALE FORMULAIRE D'ADHÉSION / RÉSERVATION ==================== -->
+  <div id="reservationFormModal" class="hidden fixed inset-0 z-[1100] bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-pink-100 flex items-center justify-between bg-pink-50">
+        <h3 class="text-sm font-bold text-pink-900 flex items-center gap-2">
+          <i class="fa-solid fa-file-signature text-pink-600"></i> Formulaire d'Adhésion / Intervention
+        </h3>
+        <button onclick="closeReservationFormModal()" class="p-1 rounded-lg text-slate-400 hover:text-slate-700">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+      <form onsubmit="submitReservationForm(event)" class="p-4 sm:p-5 overflow-y-auto custom-scroll space-y-3.5 text-xs flex-1">
+        <div id="resSummaryBox" class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 space-y-1">
+          <!-- Injecté par JS -->
+        </div>
+
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Objet de la demande *</label>
+          <select id="resRequestType" class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-pink-500">
+            <option value="demande_adhesion">🌸 Demande d'adhésion au collectif CASDAR Carbonne</option>
+            <option value="operationnel">🔵 Demande d'intervention opérationnelle (parcelle prête)</option>
+          </select>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Nom / Exploitation *</label>
+            <input type="text" id="resApplicantName" required placeholder="Ex: EARL des Coteaux — J. Dupont" class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-pink-500" />
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Téléphone *</label>
+            <input type="tel" id="resApplicantPhone" required placeholder="Ex: 06 12 34 56 78" class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-pink-500" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">E-mail *</label>
+            <input type="email" id="resApplicantEmail" required placeholder="agriculteur@exemple.fr" class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-pink-500" />
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Culture / Couvert envisagé</label>
+            <input type="text" id="resCrop" placeholder="Pré-rempli via RPG si disponible" class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-pink-500" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Note / Période souhaitée</label>
+          <textarea id="resNotes" rows="3" placeholder="Précisions sur l'accès, la culture en place, période de semis souhaitée..." class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-pink-500"></textarea>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
+          <button type="button" onclick="closeReservationFormModal()" class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition">Annuler</button>
+          <button type="submit" id="btnSubmitReservation" class="px-4 py-2 rounded-xl text-xs font-semibold bg-pink-600 hover:bg-pink-500 text-white transition flex items-center gap-1.5">
+            <i class="fa-solid fa-paper-plane"></i> Envoyer & Enregistrer l'îlot
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODALE ÉDITION FICHE ÎLOT ==================== -->
   <div id="parcelModal" class="hidden fixed inset-0 z-[1050] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
     <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
       <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
         <h3 class="text-sm font-bold text-slate-800 flex items-center gap-2">
-          <i class="fa-solid fa-pen-to-square text-emerald-600"></i> Fiche Îlot / Parcelle
+          <i class="fa-solid fa-pen-to-square text-emerald-600"></i> Fiche Îlot
         </h3>
         <button onclick="closeParcelModal()" class="p-1 rounded-lg text-slate-400 hover:text-slate-700">
           <i class="fa-solid fa-xmark text-lg"></i>
@@ -449,9 +738,17 @@
           <div>
             <label class="block font-semibold text-slate-700 mb-1">Statut *</label>
             <select id="editStatus" class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500">
-              <option value="valide">Validé (Vert)</option>
-              <option value="a_verifier">À vérifier (Orange)</option>
-              <option value="ecartee">Écartée (Rouge)</option>
+              <optgroup label="Statut Prospection">
+                <option value="valide">Validée (Vert)</option>
+                <option value="a_verifier">À vérifier (Jaune)</option>
+                <option value="ecartee">Écartée (Orange)</option>
+                <option value="interdiction">Interdiction drone (Rouge)</option>
+              </optgroup>
+              <optgroup label="Statut Adhésion & Opérationnel">
+                <option value="adhesion_validee">Adhésion validée (Violet)</option>
+                <option value="demande_adhesion">Demande d'adhésion (Rose)</option>
+                <option value="operationnel">Opérationnel / Intervention (Bleu)</option>
+              </optgroup>
             </select>
           </div>
         </div>
@@ -471,51 +768,142 @@
           </div>
         </div>
 
+        <!-- Culture + Association automatique RPG -->
         <div>
-          <label class="block font-semibold text-slate-700 mb-1">Culture / Couvert envisagé</label>
-          <input type="text" id="editCrop" class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500" placeholder="Ex: Blé tendre, Maïs, Couvert interculture..." />
+          <div class="flex items-center justify-between mb-1">
+            <label class="font-semibold text-slate-700">Culture / RPG</label>
+            <button type="button" onclick="associateRpgForCurrentModal()" class="px-2 py-0.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-semibold text-[11px] transition flex items-center gap-1" title="Interroger le RPG IGN au centre de l'îlot">
+              <i class="fa-solid fa-wheat-awn"></i> Associer RPG
+            </button>
+          </div>
+          <input type="text" id="editCrop" class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500" placeholder="Ex: Blé tendre (BTH), Tournesol, Couvert..." />
         </div>
 
-        <!-- Checklist Pilote DJI Agras -->
+        <!-- Coordonnées Adhérent (affichées en édition Équipe si renseignées) -->
+        <div id="editApplicantBlock" class="hidden p-3 bg-pink-50/70 rounded-xl border border-pink-200 space-y-2">
+          <p class="font-bold text-pink-900 text-[11px] uppercase tracking-wider flex items-center gap-1.5">
+            <i class="fa-solid fa-user-check text-pink-600"></i> Demandeur / Adhérent
+          </p>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <input type="text" id="editApplicantName" placeholder="Nom / Exploitation" class="px-2.5 py-1.5 rounded-lg border border-pink-200 bg-white" />
+            <input type="text" id="editApplicantPhone" placeholder="Téléphone" class="px-2.5 py-1.5 rounded-lg border border-pink-200 bg-white" />
+            <input type="email" id="editApplicantEmail" placeholder="E-mail" class="px-2.5 py-1.5 rounded-lg border border-pink-200 bg-white" />
+          </div>
+        </div>
+
+        <!-- Check-list épurée (sans rien derrière) -->
         <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
           <p class="font-bold text-slate-700 text-[11px] uppercase tracking-wider flex items-center gap-1.5">
-            <i class="fa-solid fa-clipboard-check text-emerald-600"></i> Checklist Pilote DJI Agras
+            <i class="fa-solid fa-clipboard-check text-emerald-600"></i> Check-list
           </p>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <label class="flex items-center gap-2 cursor-pointer">
+          <div class="grid grid-cols-3 gap-2">
+            <label class="flex items-center gap-2 cursor-pointer font-medium text-slate-700">
               <input type="checkbox" id="chkAccess" class="rounded text-emerald-600 focus:ring-emerald-500" />
-              <span>Accès utilitaire / remorque OK</span>
+              <span>Accès</span>
             </label>
-            <label class="flex items-center gap-2 cursor-pointer">
+            <label class="flex items-center gap-2 cursor-pointer font-medium text-slate-700">
               <input type="checkbox" id="chkObstacles" class="rounded text-emerald-600 focus:ring-emerald-500" />
-              <span>Absence lignes HT / obstacles</span>
+              <span>Obstacle</span>
             </label>
-            <label class="flex items-center gap-2 cursor-pointer">
-              <input type="checkbox" id="chkRelief" class="rounded text-emerald-600 focus:ring-emerald-500" />
-              <span>Relief modéré (pente OK)</span>
-            </label>
-            <label class="flex items-center gap-2 cursor-pointer">
-              <input type="checkbox" id="chkFlyby" class="rounded text-emerald-600 focus:ring-emerald-500" />
-              <span>Vérification Flyby / NOTAM OK</span>
+            <label class="flex items-center gap-2 cursor-pointer font-medium text-slate-700">
+              <input type="checkbox" id="chkAero" class="rounded text-emerald-600 focus:ring-emerald-500" />
+              <span>Carte aéro</span>
             </label>
           </div>
         </div>
 
+        <!-- Champ Note simple -->
         <div>
-          <label class="block font-semibold text-slate-700 mb-1">Notes Flyby / NOTAM / Exploitant</label>
-          <textarea id="editNotes" rows="3" class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500" placeholder="Remarques aériennes (TMA, Muret, SUP AIP), contact agriculteur..."></textarea>
+          <label class="block font-semibold text-slate-700 mb-1">Note</label>
+          <textarea id="editNotes" rows="3" class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500" placeholder="Saisir une note..."></textarea>
         </div>
 
-        <div class="flex items-center justify-between pt-2 border-t border-slate-200">
-          <button type="button" onclick="deleteCurrentParcel()" class="px-3 py-2 rounded-xl text-xs font-semibold bg-red-50 hover:bg-red-100 text-red-600 transition flex items-center gap-1.5">
-            <i class="fa-solid fa-trash-can"></i> Mettre en corbeille
-          </button>
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200">
+          <div class="flex items-center gap-1.5">
+            <button type="button" onclick="deleteCurrentParcel()" class="px-2.5 py-2 rounded-xl text-xs font-semibold bg-red-50 hover:bg-red-100 text-red-600 transition flex items-center gap-1">
+              <i class="fa-solid fa-trash-can"></i> Corbeille
+            </button>
+            <button type="button" onclick="startEditGeometryFromModal()" class="px-2.5 py-2 rounded-xl text-xs font-semibold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition flex items-center gap-1" title="Modifier les sommets du polygone sur la carte">
+              <i class="fa-solid fa-vector-square"></i> Modifier limites
+            </button>
+          </div>
           <div class="flex items-center gap-2">
             <button type="button" onclick="closeParcelModal()" class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition">Annuler</button>
             <button type="submit" class="px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition">Enregistrer</button>
           </div>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODALE LÉGENDE & SOURCE RPG ==================== -->
+  <div id="rpgLegendModal" class="hidden fixed inset-0 z-[1150] bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[85vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <h3 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+          <i class="fa-solid fa-wheat-awn text-amber-600"></i> Légende & Source de la carte RPG
+        </h3>
+        <button onclick="closeRpgLegendModal()" class="p-1 rounded-lg text-slate-400 hover:text-slate-700">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+      <div class="p-4 overflow-y-auto custom-scroll space-y-3 text-xs">
+        <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 space-y-1">
+          <p class="font-bold text-emerald-900">Source officielle des données :</p>
+          <p class="text-emerald-800 leading-relaxed">
+            <strong>IGN Géoplateforme / ASP (Agence de Services et de Paiement)</strong> — Registre Parcellaire Graphique (déclarations PAC des exploitants agricoles).<br />
+            Flux WMTS : <code class="bg-white px-1 py-0.5 rounded border border-emerald-200 text-[10px]">LANDUSE.AGRICULTURE.LATEST</code>
+          </p>
+        </div>
+
+        <p class="font-bold text-slate-700 uppercase text-[11px]">Codes couleurs des groupes de cultures (Style IGN) :</p>
+        <div class="grid grid-cols-2 gap-2 text-[11px]">
+          <div class="flex items-center gap-2"><span class="w-4 h-4 rounded border border-slate-300 shrink-0" style="background:#ffff00"></span><span>Blé tendre</span></div>
+          <div class="flex items-center gap-2"><span class="w-4 h-4 rounded border border-slate-300 shrink-0" style="background:#ffaa00"></span><span>Maïs grain et ensilage</span></div>
+          <div class="flex items-center gap-2"><span class="w-4 h-4 rounded border border-slate-300 shrink-0" style="background:#f5d76e"></span><span>Orge</span></div>
+          <div class="flex items-center gap-2"><span class="w-4 h-4 rounded border border-slate-300 shrink-0" style="background:#e6b800"></span><span>Autres céréales</span></div>
+          <div class="flex items-center gap-2"><span class="w-4 h-4 rounded border border-slate-300 shrink-0" style="background:#d4e157"></span><span>Colza</span></div>
+          <div class="flex items-center gap-2"><span class="w-4 h-4 rounded border border-slate-300 shrink-0" style="background:#ff9800"></span><span>Tournesol</span></div>
+          <div class="flex items-center gap-2"><span class="w-4 h-4 rounded border border-slate-300 shrink-0" style="background:#cddc39"></span><span>Autres oléagineux (Soja...)</span></div>
+          <div class="flex items-center gap-2"><span class="w-4 h-4 rounded border border-slate-300 shrink-0" style="background:#26a69a"></span><span>Protéagineux (Pois, Féverole)</span></div>
+          <div class="flex items-center gap-2"><span class="w-4 h-4 rounded border border-slate-300 shrink-0" style="background:#8d6e63"></span><span>Plantes à fibres (Chanvre, Lin)</span></div>
+          <div class="flex items-center gap-2"><span class="w-4 h-4 rounded border border-slate-300 shrink-0" style="background:#cfd8dc"></span><span>Gel / Jachères</span></div>
+          <div class="flex items-center gap-2"><span class="w-4 h-4 rounded border border-slate-300 shrink-0" style="background:#81c784"></span><span>Fourrages (Luzerne, Trèfle...)</span></div>
+          <div class="flex items-center gap-2"><span class="w-4 h-4 rounded border border-slate-300 shrink-0" style="background:#2e7d32"></span><span>Prairies permanentes</span></div>
+          <div class="flex items-center gap-2"><span class="w-4 h-4 rounded border border-slate-300 shrink-0" style="background:#66bb6a"></span><span>Prairies temporaires</span></div>
+          <div class="flex items-center gap-2"><span class="w-4 h-4 rounded border border-slate-300 shrink-0" style="background:#ec407a"></span><span>Vergers</span></div>
+          <div class="flex items-center gap-2"><span class="w-4 h-4 rounded border border-slate-300 shrink-0" style="background:#8e24aa"></span><span>Vignes</span></div>
+          <div class="flex items-center gap-2"><span class="w-4 h-4 rounded border border-slate-300 shrink-0" style="background:#5c6bc0"></span><span>Légumes / Fleurs / Divers</span></div>
+        </div>
+      </div>
+      <div class="p-3 border-t border-slate-200 bg-slate-50 flex justify-end">
+        <button onclick="closeRpgLegendModal()" class="px-4 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold">Fermer</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODALE CONFIGURATION CLÉ SUPABASE (SECOURS 401) ==================== -->
+  <div id="sbKeyModal" class="hidden fixed inset-0 z-[1150] bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-5 space-y-3.5 text-xs">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+          <i class="fa-solid fa-database text-emerald-600"></i> Connexion Supabase
+        </h3>
+        <button onclick="closeSbKeyModal()" class="p-1 rounded-lg text-slate-400 hover:text-slate-700">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <p class="text-slate-600 leading-relaxed">
+        Si vous remplacez <code class="bg-slate-100 px-1 rounded">index.html</code> sans éditer la constante dans le code, vous pouvez coller ici votre clé Supabase <strong>anon public</strong> (celle qui commence par <code class="bg-slate-100 px-1 rounded">eyJ...</code>) : elle sera mémorisée dans ce navigateur. Pour tous les visiteurs, pensez à la coller aussi dans <code class="bg-slate-100 px-1 rounded">SUPABASE_ANON_KEY</code> en haut du fichier sur GitHub.
+      </p>
+      <input type="text" id="sbKeyInput" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-[11px] focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+      <div class="flex justify-between gap-2 pt-1">
+        <button type="button" onclick="resetSbKeyOverride()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-semibold">Réinitialiser</button>
+        <div class="flex gap-2">
+          <button type="button" onclick="closeSbKeyModal()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold">Annuler</button>
+          <button type="button" onclick="saveSbKeyOverride()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold">Connecter</button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -526,7 +914,7 @@
       <p id="confirmMessage" class="text-xs text-slate-600 leading-relaxed"></p>
       <div class="flex justify-end gap-2">
         <button onclick="closeConfirmModal()" class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition">Annuler</button>
-        <button id="confirmOkBtn" class="px-4 py-2 rounded-xl text-xs font-semibold bg-red-600 hover:bg-red-500 text-white transition">Confirmer</button>
+        <button id="confirmOkBtn" class="px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition">Confirmer</button>
       </div>
     </div>
   </div>
@@ -541,18 +929,47 @@
 
   <script>
     // =========================================================================
-    // CONFIGURATION SUPABASE & SÉCURITÉ ÉQUIPE (PRÉ-REMPLIE)
+    // CONFIGURATION SUPABASE, CODES D'ACCÈS & NOTIFICATION EMAIL
     // =========================================================================
+    // IMPORTANT : Remplacez la clé ci-dessous par votre clé anon classique (eyJ...) sur GitHub
     const SUPABASE_URL = 'https://tbhbchusqkygbrzwjiog.supabase.co';
-    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRiaGJjaHVzcWt5Z2JyendqaW9nIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc1ODEwMTYsImV4cCI6MjExMzE1NzAxNn0.JEJg4nglnxzDaY4MYkybezOk0BU5xM311Tusl9kM1pQ';
-    const TEAM_PIN = '3181';
+    const DEFAULT_SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRiaGJjaHVzcWt5Z2JyendqaW9nIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc1ODEwMTYsImV4cCI6MjExMzE1NzAxNn0.JEJg4nglnxzDaY4MYkybezOk0BU5xM311Tusl9kM1pQ
+';
+    let SUPABASE_ANON_KEY = localStorage.getItem('casdar_sb_key') || DEFAULT_SUPABASE_KEY;
+
+    const TEAM_PIN = '3181';          // Code PIN Équipe CASDAR (édition complète)
+    const RESERVATION_PIN = '3100';   // Code d'accès Profil Adhésion / Réservation (mettre '' pour accès libre sans code)
+
+    // Email destinataire pour les demandes d'adhésion + Webhook optionnel (ex: https://formspree.io/f/xxxxxx)
+    const ADMIN_EMAIL = 'contact@casdar-carbonne.fr';
+    const FORM_WEBHOOK_URL = '';
+
     const STORAGE_KEY = 'casdar_drone_parcels_v2';
 
-    // Configuration visuelle des 3 statuts
+    // =========================================================================
+    // CONFIGURATION DES 7 STATUTS (PROSPECTION + ADHÉSION + OPÉRATIONNEL)
+    // =========================================================================
     const STATUS_CONFIG = {
-      valide: { label: 'Validé', color: '#16a34a', badgeBg: 'bg-green-100 text-green-800' },
-      a_verifier: { label: 'À vérifier', color: '#d97706', badgeBg: 'bg-amber-100 text-amber-800' },
-      ecartee: { label: 'Écartée', color: '#dc2626', badgeBg: 'bg-red-100 text-red-800' }
+      // Prospection
+      valide:           { label: 'Validée',            group: 'Prospection', color: '#16a34a', badgeBg: 'bg-green-100 text-green-800' },
+      a_verifier:       { label: 'À vérifier',         group: 'Prospection', color: '#eab308', badgeBg: 'bg-yellow-100 text-yellow-800' },
+      ecartee:          { label: 'Écartée',            group: 'Prospection', color: '#f97316', badgeBg: 'bg-orange-100 text-orange-800' },
+      interdiction:     { label: 'Interdiction drone', group: 'Prospection', color: '#dc2626', badgeBg: 'bg-red-100 text-red-800' },
+      // Adhésion & Opérationnel
+      adhesion_validee: { label: 'Adhésion validée',   group: 'Adhésion',    color: '#9333ea', badgeBg: 'bg-purple-100 text-purple-800' },
+      demande_adhesion: { label: 'Demande d\'adhésion',group: 'Adhésion',    color: '#ec4899', badgeBg: 'bg-pink-100 text-pink-800' },
+      operationnel:     { label: 'Opérationnel',       group: 'Adhésion',    color: '#0284c7', badgeBg: 'bg-sky-100 text-sky-800' }
+    };
+
+    // Dictionnaire des principaux codes cultures RPG PAC
+    const RPG_CULTURE_LABELS = {
+      BTH: 'Blé tendre d\'hiver', BTP: 'Blé tendre de printemps', BDH: 'Blé dur d\'hiver', BDP: 'Blé dur de printemps',
+      MIS: 'Maïs', MIE: 'Maïs ensilage', ORH: 'Orge d\'hiver', ORP: 'Orge de printemps',
+      TRN: 'Tournesol', CZH: 'Colza d\'hiver', CZP: 'Colza de printemps', SOJ: 'Soja',
+      TTH: 'Triticale', AVH: 'Avoine d\'hiver', AVP: 'Avoine de printemps', SGH: 'Seigle', SRG: 'Sorgho',
+      PHI: 'Pois protéagineux', FEV: 'Féverole', LUP: 'Lupin', LUZ: 'Luzerne', TRE: 'Trèfle',
+      PPH: 'Prairie permanente', PTR: 'Prairie temporaire', PRU: 'Prairie en rotation longue',
+      GEL: 'Jachère / Gel', J6S: 'Jachère', VRC: 'Vigne', VRG: 'Verger', CHV: 'Chanvre', LIN: 'Lin'
     };
 
     // Coordonnées du couloir
@@ -563,148 +980,166 @@
       auterive: { center: [43.350, 1.475], zoom: 14 }
     };
 
-    // Exemple initial si la base est vide
-    const INITIAL_PARCELS = [
-      {
-        id: 'exemple-carbonne-1',
-        name: 'Exemple — Plaine Sud Carbonne',
-        commune: 'Carbonne (31390)',
-        cadastre: 'Section B (Exemple)',
-        areaHa: 12.45,
-        crop: 'Blé tendre / Couvert végétal',
-        status: 'valide',
-        deleted: false,
-        checks: { access: true, obstacles: true, relief: true, flyby: true },
-        notes: 'Exemple de démonstration : hors agglomération, terrain plat, accès facile par chemin rural.',
-        geometry: {
-          type: 'Polygon',
-          coordinates: [[[1.212, 43.285], [1.218, 43.285], [1.218, 43.288], [1.212, 43.288], [1.212, 43.285]]]
-        }
-      }
-    ];
+    const INITIAL_PARCELS = [];
 
     // =========================================================================
     // ÉTAT GLOBAL DE L'APPLICATION
     // =========================================================================
     let map;
-    let basemaps = {};
     let overlays = {};
+    let corridorLayerGroup;
     let parcelsLayerGroup;
     let drawLayerGroup;
+    let editGeomLayerGroup;
+    let measureLayerGroup;
+    let searchHighlightGroup;
 
     let parcels = [];
-    let isLocked = true; // Mode Protégé activé par défaut
-    let currentTool = 'none'; // 'none' | 'cadastre' | 'polygon'
-    let activeTab = 'all'; // 'all' | 'valide' | 'a_verifier' | 'ecartee' | 'trash'
+    let isLocked = true;            // Mode Équipe verrouillé par défaut
+    let isReservationMode = false;  // Mode Adhésion / Réservation
+    let currentTool = 'none';       // 'none' | 'cadastre' | 'polygon' | 'merge' | 'edit_geometry'
+    let activeTab = 'all';
+    let parcelSearchQuery = '';
+    let groupByCommune = true;      // Arborescence par commune activée par défaut
     let isPresentationMode = false;
     let presCurrentIndex = 0;
 
-    // Opacité des îlots par statut (0 à 1)
+    // Opacité des îlots par statut
     let parcelOpacities = {
       valide: 0.40,
       a_verifier: 0.40,
-      ecartee: 0.40
+      ecartee: 0.40,
+      interdiction: 0.40,
+      adhesion_validee: 0.40,
+      demande_adhesion: 0.40,
+      operationnel: 0.40
     };
 
-    // État du tracé de polygone libre
+    // Multi-sélection cadastrale
+    let selectedCadastreFeatures = []; // [{ key, commune, section, numero, refCad, areaHa, geometry }]
+
+    // Regroupement d'îlots existants
+    let selectedMergeIds = [];
+
+    // Tracé polygone libre
     let drawingPoints = [];
     let tempPolyline = null;
     let tempPolygon = null;
 
-    // État Supabase
+    // Éditeur géométrique des limites d'un îlot
+    let editingParcelId = null;
+    let editingRings = []; // Tableau de rings : [[[lng,lat], ...], ...] (compatible Polygon & MultiPolygon)
+    let editingPreviewLayer = null;
+
+    // Règle de mesure
+    let measureMode = null; // null | 'distance' | 'area'
+    let measurePoints = [];
+
+    // Supabase
     let supabaseClient = null;
     let isCloudConnected = false;
     let confirmCallback = null;
 
     // =========================================================================
-    // INITIALISATION DE LA CARTE LEAFLET & COUCHES IGN
+    // INITIALISATION DE LA CARTE LEAFLET & COUCHES IGN (AVEC CORRECTIF ZOOM)
     // =========================================================================
     function initMap() {
       map = L.map('map', {
         center: [43.297, 1.226],
         zoom: 11,
+        maxZoom: 20,
         zoomControl: true
       });
 
-      // Fonds de carte
-      basemaps.ortho = L.tileLayer(
-        'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&FORMAT=image/jpeg&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}',
-        { attribution: '© IGN Géoplateforme', maxZoom: 19 }
-      );
-
-      basemaps.plan = L.tileLayer(
-        'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&FORMAT=image/png&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}',
-        { attribution: '© IGN Plan v2', maxZoom: 19 }
-      );
-
-      basemaps.osm = L.tileLayer(
+      // Sous-couche OSM (maxNativeZoom 19 -> étirée proprement au zoom 20)
+      overlays.osm = L.tileLayer(
         'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-        { attribution: '© OpenStreetMap', maxZoom: 19 }
-      );
-
-      // Fond par défaut : Photo aérienne IGN
-      basemaps.ortho.addTo(map);
-
-      // Couches superposables
-      overlays.roads = L.tileLayer(
-        'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=TRANSPORTNETWORKS.ROADS&STYLE=normal&FORMAT=image/png&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}',
-        { opacity: 0.80, maxZoom: 19, zIndex: 200 }
-      );
-
-      overlays.uas = L.tileLayer(
-        'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=TRANSPORTS.DRONES.RESTRICTIONS&STYLE=normal&FORMAT=image/png&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}',
-        { opacity: 0.55, maxZoom: 19, zIndex: 210 }
-      );
-
-      overlays.rpg = L.tileLayer(
-        'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=LANDUSE.AGRICULTURE.LATEST&STYLE=normal&FORMAT=image/png&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}',
-        { opacity: 0.60, maxZoom: 19, zIndex: 220 }
-      );
-
-      overlays.cadastre = L.tileLayer(
-        'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=CADASTRALPARCELS.PARCELLAIRE_EXPRESS&STYLE=normal&FORMAT=image/png&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}',
-        { opacity: 0.70, maxZoom: 19, zIndex: 230 }
-      );
-
-      // Restrictions UAS activée par défaut
-      overlays.uas.addTo(map);
-
-      // Tracé visuel du couloir Montbernard -> Carbonne -> Auterive
-      const corridorLine = L.polyline(
-        [[43.235, 0.892], [43.297, 1.226], [43.350, 1.475]],
-        { color: '#10b981', weight: 3, dashArray: '8, 8', opacity: 0.85 }
+        { attribution: '© OpenStreetMap', maxNativeZoom: 19, maxZoom: 20, zIndex: 10 }
       ).addTo(map);
 
-      const corridorPoints = [
+      // Photo IGN (opacifiable, maxNativeZoom 18 pour éviter les tuiles blanches à très fort zoom)
+      overlays.ortho = L.tileLayer(
+        'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&FORMAT=image/jpeg&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}',
+        { attribution: '© IGN Géoplateforme', opacity: 1.0, maxNativeZoom: 18, maxZoom: 20, zIndex: 20 }
+      ).addTo(map);
+
+      // Plan IGN v2 (opacifiable et superposable sur la Photo IGN, maxNativeZoom 18)
+      overlays.plan = L.tileLayer(
+        'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&FORMAT=image/png&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}',
+        { attribution: '© IGN Plan v2', opacity: 0.70, maxNativeZoom: 18, maxZoom: 20, zIndex: 30 }
+      );
+
+      // Couche Routière IGN
+      overlays.roads = L.tileLayer(
+        'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=TRANSPORTNETWORKS.ROADS&STYLE=normal&FORMAT=image/png&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}',
+        { opacity: 0.80, maxNativeZoom: 18, maxZoom: 20, zIndex: 200 }
+      );
+
+      // Restrictions UAS Drone (CORRECTIF CRITIQUE : maxNativeZoom 16 -> ne disparaît plus jamais en zoomant !)
+      overlays.uas = L.tileLayer(
+        'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=TRANSPORTS.DRONES.RESTRICTIONS&STYLE=normal&FORMAT=image/png&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}',
+        { opacity: 0.55, maxNativeZoom: 16, maxZoom: 20, zIndex: 210 }
+      ).addTo(map);
+
+      // RPG Parcelles agricoles (maxNativeZoom 16 pour rester visible à fort zoom)
+      overlays.rpg = L.tileLayer(
+        'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=LANDUSE.AGRICULTURE.LATEST&STYLE=normal&FORMAT=image/png&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}',
+        { opacity: 0.60, maxNativeZoom: 16, maxZoom: 20, zIndex: 220 }
+      );
+
+      // Cadastre Parcellaire Express (maxNativeZoom 19)
+      overlays.cadastre = L.tileLayer(
+        'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=CADASTRALPARCELS.PARCELLAIRE_EXPRESS&STYLE=normal&FORMAT=image/png&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}',
+        { opacity: 0.70, maxNativeZoom: 19, maxZoom: 20, zIndex: 230 }
+      );
+
+      // Couloir Montbernard -> Carbonne -> Auterive dans un groupe affichable/masquable
+      corridorLayerGroup = L.layerGroup().addTo(map);
+      L.polyline(
+        [[43.235, 0.892], [43.297, 1.226], [43.350, 1.475]],
+        { color: '#10b981', weight: 3, dashArray: '8, 8', opacity: 0.85 }
+      ).addTo(corridorLayerGroup);
+
+      [
         { name: 'Montbernard (31230)', coords: [43.235, 0.892] },
         { name: 'Carbonne (31390)', coords: [43.297, 1.226] },
         { name: 'Auterive (31190)', coords: [43.350, 1.475] }
-      ];
-      corridorPoints.forEach(pt => {
+      ].forEach(pt => {
         L.circleMarker(pt.coords, {
           radius: 5, color: '#ffffff', weight: 2, fillColor: '#10b981', fillOpacity: 1
-        }).bindTooltip(pt.name, { permanent: true, direction: 'top', offset: [0, -8], className: 'corridor-label' }).addTo(map);
+        }).bindTooltip(pt.name, { permanent: true, direction: 'top', offset: [0, -8], className: 'corridor-label' }).addTo(corridorLayerGroup);
       });
 
-      // Groupes de couches dynamiques
+      // Groupes dynamiques
       parcelsLayerGroup = L.featureGroup().addTo(map);
+      searchHighlightGroup = L.featureGroup().addTo(map);
       drawLayerGroup = L.featureGroup().addTo(map);
+      editGeomLayerGroup = L.featureGroup().addTo(map);
+      measureLayerGroup = L.featureGroup().addTo(map);
 
-      // Événements de clic sur la carte
+      // Clics carte
       map.on('click', handleMapClick);
       map.on('dblclick', e => {
+        if (measureMode) {
+          L.DomEvent.stopPropagation(e);
+          finishMeasurement();
+          return;
+        }
         if (currentTool === 'polygon' && drawingPoints.length >= 3) {
           L.DomEvent.stopPropagation(e);
           finishPolygonDraw();
         }
       });
 
-      // Cadrage initial sur le couloir
       flyToZone('corridor');
-
-      // Sécurité d'affichage Leaflet
       setTimeout(() => map.invalidateSize(), 250);
       window.addEventListener('resize', () => map.invalidateSize());
+    }
+
+    function toggleCorridor(visible) {
+      if (!corridorLayerGroup) return;
+      if (visible) corridorLayerGroup.addTo(map);
+      else if (map.hasLayer(corridorLayerGroup)) map.removeLayer(corridorLayerGroup);
     }
 
     function flyToZone(key) {
@@ -712,11 +1147,6 @@
       if (!z || !map) return;
       if (z.bounds) map.fitBounds(z.bounds, { padding: [30, 30] });
       else map.flyTo(z.center, z.zoom, { duration: 0.8 });
-    }
-
-    function setBasemap(key) {
-      Object.values(basemaps).forEach(layer => { if (map.hasLayer(layer)) map.removeLayer(layer); });
-      if (basemaps[key]) basemaps[key].addTo(map);
     }
 
     function toggleOverlay(key, checked) {
@@ -728,43 +1158,53 @@
     function setOverlayOpacity(key, val) {
       const op = Number(val) / 100;
       if (overlays[key]) overlays[key].setOpacity(op);
-      const mapIds = { roads: 'lblOpRoads', uas: 'lblOpUas', rpg: 'lblOpRpg', cadastre: 'lblOpCadastre' };
+      const mapIds = {
+        ortho: 'lblOpOrtho',
+        plan: 'lblOpPlan',
+        roads: 'lblOpRoads',
+        uas: 'lblOpUas',
+        rpg: 'lblOpRpg',
+        cadastre: 'lblOpCadastre'
+      };
       const el = document.getElementById(mapIds[key]);
       if (el) el.textContent = `${val}%`;
     }
 
+    function openRpgLegendModal() {
+      document.getElementById('rpgLegendModal').classList.remove('hidden');
+    }
+    function closeRpgLegendModal() {
+      document.getElementById('rpgLegendModal').classList.add('hidden');
+    }
+
     // =========================================================================
-    // OPACITÉ DES ÎLOTS (GÉNÉRALE & PAR STATUT)
+    // OPACITÉ DES ÎLOTS (GÉNÉRALE & 7 STATUTS)
     // =========================================================================
     function setAllParcelOpacity(val) {
       const num = Number(val);
       const op = num / 100;
-      parcelOpacities.valide = op;
-      parcelOpacities.a_verifier = op;
-      parcelOpacities.ecartee = op;
-
       document.getElementById('lblOpAll').textContent = `${num}%`;
-      document.getElementById('sliderOpValide').value = num;
-      document.getElementById('sliderOpVerifier').value = num;
-      document.getElementById('sliderOpEcartee').value = num;
-      document.getElementById('lblOpValide').textContent = `${num}%`;
-      document.getElementById('lblOpVerifier').textContent = `${num}%`;
-      document.getElementById('lblOpEcartee').textContent = `${num}%`;
 
+      Object.keys(STATUS_CONFIG).forEach(st => {
+        parcelOpacities[st] = op;
+        const sl = document.getElementById(`sliderOp-${st}`);
+        const lb = document.getElementById(`lblOp-${st}`);
+        if (sl) sl.value = num;
+        if (lb) lb.textContent = `${num}%`;
+      });
       renderMapParcels();
     }
 
     function setStatusParcelOpacity(status, val) {
       const num = Number(val);
       parcelOpacities[status] = num / 100;
-      const lblMap = { valide: 'lblOpValide', a_verifier: 'lblOpVerifier', ecartee: 'lblOpEcartee' };
-      const el = document.getElementById(lblMap[status]);
+      const el = document.getElementById(`lblOp-${status}`);
       if (el) el.textContent = `${num}%`;
       renderMapParcels();
     }
 
     // =========================================================================
-    // MODE PROTÉGÉ (CODE PIN 3181)
+    // SÉCURITÉ : MODE ÉQUIPE (PIN 3181) & PROFIL ADHÉSION / RÉSERVATION (PIN 3100)
     // =========================================================================
     function toggleLockMode() {
       if (isLocked) {
@@ -774,7 +1214,7 @@
         setTimeout(() => document.getElementById('pinInput').focus(), 100);
       } else {
         applyLockState(true);
-        showToast('Mode Protégé activé : lecture seule.', 'warning');
+        showToast('Mode lecture seule activé.', 'warning');
       }
     }
 
@@ -787,8 +1227,9 @@
       const val = document.getElementById('pinInput').value.trim();
       if (val === TEAM_PIN) {
         closePinModal();
+        if (isReservationMode) exitReservationMode(true);
         applyLockState(false);
-        showToast('Édition déverrouillée pour le groupe CASDAR.', 'success');
+        showToast('Mode Équipe CASDAR Carbonne déverrouillé.', 'success');
       } else {
         document.getElementById('pinErrorMsg').classList.remove('hidden');
         document.getElementById('pinInput').select();
@@ -797,7 +1238,7 @@
 
     function applyLockState(locked) {
       isLocked = locked;
-      if (isLocked) setTool('none');
+      if (isLocked && !isReservationMode) cancelActiveTool();
 
       const btn = document.getElementById('btnLockMode');
       const icon = document.getElementById('lockIcon');
@@ -809,9 +1250,9 @@
       if (isLocked) {
         btn.className = 'px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-600 hover:bg-amber-500 border border-amber-500 text-white transition flex items-center gap-1.5';
         icon.className = 'fa-solid fa-lock';
-        label.textContent = 'Déverrouiller (PIN)';
+        label.textContent = 'PIN Équipe';
         toolbar.classList.add('hidden');
-        lockedBanner.classList.remove('hidden');
+        if (!isReservationMode) lockedBanner.classList.remove('hidden');
         importLabel.classList.add('opacity-40', 'pointer-events-none');
       } else {
         btn.className = 'px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 transition flex items-center gap-1.5';
@@ -824,39 +1265,126 @@
       renderAll();
     }
 
+    // --- Profil Réservation / Adhésion ---
+    function toggleReservationMode() {
+      if (isReservationMode) {
+        exitReservationMode();
+        return;
+      }
+      if (!RESERVATION_PIN) {
+        activateReservationMode();
+        return;
+      }
+      document.getElementById('resPinInput').value = '';
+      document.getElementById('resPinErrorMsg').classList.add('hidden');
+      document.getElementById('resPinModal').classList.remove('hidden');
+      setTimeout(() => document.getElementById('resPinInput').focus(), 100);
+    }
+
+    function closeResPinModal() {
+      document.getElementById('resPinModal').classList.add('hidden');
+    }
+
+    function submitResPin(e) {
+      e.preventDefault();
+      const val = document.getElementById('resPinInput').value.trim();
+      if (val === RESERVATION_PIN || val === TEAM_PIN) {
+        closeResPinModal();
+        activateReservationMode();
+      } else {
+        document.getElementById('resPinErrorMsg').classList.remove('hidden');
+        document.getElementById('resPinInput').select();
+      }
+    }
+
+    function activateReservationMode() {
+      if (!isLocked) applyLockState(true);
+      isReservationMode = true;
+      selectedCadastreFeatures = [];
+      document.getElementById('lockedBanner').classList.add('hidden');
+      document.getElementById('reservationToolbar').classList.remove('hidden');
+      document.getElementById('resModeLabel').textContent = 'Quitter Adhésion';
+      document.getElementById('map').classList.add('cursor-crosshair-map');
+
+      // Activer automatiquement l'affichage du cadastre pour aider l'agriculteur
+      const chkCad = document.getElementById('chkCadastre');
+      if (chkCad && !chkCad.checked) {
+        chkCad.checked = true;
+        toggleOverlay('cadastre', true);
+      }
+      updateReservationCounter();
+      showToast('Mode Adhésion actif : cliquez sur vos parcelles cadastrales.', 'info');
+    }
+
+    function exitReservationMode(silent = false) {
+      isReservationMode = false;
+      clearMultiCadastreSelection();
+      document.getElementById('reservationToolbar').classList.add('hidden');
+      document.getElementById('resModeLabel').textContent = 'Adhésion';
+      document.getElementById('map').classList.remove('cursor-crosshair-map');
+      if (isLocked) document.getElementById('lockedBanner').classList.remove('hidden');
+      if (!silent) showToast('Mode Adhésion quitté.', 'info');
+    }
+
     // =========================================================================
-    // OUTILS DE PROSPECTION : CADASTRE (CLIC) & TRACÉ POLYGONE LIBRE
+    // OUTILS CARTE : MULTI-CADASTRE, POLYGONE, FUSION D'ÎLOTS & ÉDITION LIMITES
     // =========================================================================
+    function cancelActiveTool() {
+      setTool('none');
+    }
+
     function setTool(tool) {
       if (isLocked && tool !== 'none') return;
+
+      // Désactiver la règle de mesure si on prend un outil d'édition
+      if (tool !== 'none' && measureMode) clearMeasurements();
+
       currentTool = tool;
       clearDrawingTemp();
+      clearEditGeometryTemp();
+      selectedMergeIds = [];
+      if (tool !== 'cadastre') selectedCadastreFeatures = [];
 
       const mapEl = document.getElementById('map');
       const helperBox = document.getElementById('toolHelperBox');
       const helperText = document.getElementById('toolHelperText');
-      const btnFinish = document.getElementById('btnFinishDraw');
       const btnCad = document.getElementById('btnToolCadastre');
       const btnPoly = document.getElementById('btnToolPolygon');
+      const btnMerge = document.getElementById('btnToolMerge');
 
-      btnCad.classList.remove('ring-2', 'ring-emerald-600', 'bg-emerald-100');
-      btnPoly.classList.remove('ring-2', 'ring-emerald-600', 'bg-emerald-100');
+      const btnCreateMultiCad = document.getElementById('btnCreateMultiCad');
+      const btnFinishDraw = document.getElementById('btnFinishDraw');
+      const btnConfirmMerge = document.getElementById('btnConfirmMerge');
+      const btnSaveGeometry = document.getElementById('btnSaveGeometry');
+
+      [btnCad, btnPoly, btnMerge].forEach(b => b && b.classList.remove('ring-2', 'ring-emerald-600', 'bg-emerald-100'));
+      [btnCreateMultiCad, btnFinishDraw, btnConfirmMerge, btnSaveGeometry].forEach(b => b && b.classList.add('hidden'));
       mapEl.classList.remove('cursor-crosshair-map');
       helperBox.classList.add('hidden');
-      btnFinish.classList.add('hidden');
 
       if (tool === 'cadastre') {
         btnCad.classList.add('ring-2', 'ring-emerald-600', 'bg-emerald-100');
         mapEl.classList.add('cursor-crosshair-map');
-        helperText.textContent = 'Cliquez sur une parcelle sur la carte pour interroger le cadastre IGN.';
+        helperText.textContent = 'Cliquez sur 1 ou plusieurs parcelles cadastrales pour les sélectionner (re-cliquez pour retirer).';
         helperBox.classList.remove('hidden');
+        btnCreateMultiCad.classList.remove('hidden');
       } else if (tool === 'polygon') {
         btnPoly.classList.add('ring-2', 'ring-emerald-600', 'bg-emerald-100');
         mapEl.classList.add('cursor-crosshair-map');
-        helperText.textContent = 'Cliquez pour placer les sommets (min. 3), puis cliquez sur Terminer.';
+        helperText.textContent = 'Cliquez pour placer les sommets (min. 3), puis cliquez sur Terminer tracé.';
         helperBox.classList.remove('hidden');
-        btnFinish.classList.remove('hidden');
+        btnFinishDraw.classList.remove('hidden');
+      } else if (tool === 'merge') {
+        btnMerge.classList.add('ring-2', 'ring-emerald-600', 'bg-emerald-100');
+        helperText.textContent = 'Cliquez sur au moins 2 îlots ayant le MÊME statut (sur la carte ou dans la liste) pour les regrouper.';
+        helperBox.classList.remove('hidden');
+        btnConfirmMerge.classList.remove('hidden');
+      } else if (tool === 'edit_geometry') {
+        helperBox.classList.remove('hidden');
+        btnSaveGeometry.classList.remove('hidden');
       }
+
+      renderAll();
     }
 
     function clearDrawingTemp() {
@@ -867,21 +1395,35 @@
     }
 
     async function handleMapClick(e) {
+      // Priorité 1 : Règle de mesure (accessible même verrouillé)
+      if (measureMode) {
+        addMeasurePoint(e.latlng);
+        return;
+      }
+
+      // Priorité 2 : Profil Réservation / Adhésion -> Multi-sélection cadastrale
+      if (isReservationMode) {
+        await toggleCadastreParcelAtPoint(e.latlng.lat, e.latlng.lng);
+        return;
+      }
+
       if (isLocked || currentTool === 'none') return;
 
       if (currentTool === 'cadastre') {
-        await queryCadastreAtPoint(e.latlng.lat, e.latlng.lng);
+        await toggleCadastreParcelAtPoint(e.latlng.lat, e.latlng.lng);
       } else if (currentTool === 'polygon') {
         addPolygonVertex(e.latlng);
       }
     }
 
-    async function queryCadastreAtPoint(lat, lng) {
-      showToast('Interrogation du cadastre IGN...', 'info');
+    // =========================================================================
+    // MULTI-SÉLECTION CADASTRALE + FUSION TURF.JS + ASSOCIATION RPG
+    // =========================================================================
+    async function toggleCadastreParcelAtPoint(lat, lng) {
       try {
         const geom = encodeURIComponent(JSON.stringify({ type: 'Point', coordinates: [lng, lat] }));
         const resp = await fetch(`https://apicarto.ign.fr/api/cadastre/parcelle?geom=${geom}`);
-        if (!resp.ok) throw new Error('Erreur API IGN');
+        if (!resp.ok) throw new Error('Erreur API Cadastre IGN');
         const data = await resp.json();
 
         if (!data.features || data.features.length === 0) {
@@ -889,70 +1431,234 @@
           return;
         }
 
-        const feat = data.features[0];
-        const props = feat.properties || {};
-        const areaHa = computeAreaHa(feat.geometry);
-        const commune = props.nom_com || props.code_insee || '';
-        const refCad = `Section ${props.section || '?'} n°${props.numero || '?'}`;
-
-        // Prévisualisation temporaire
-        drawLayerGroup.clearLayers();
-        const previewLayer = L.geoJSON(feat.geometry, {
-          style: { color: '#059669', weight: 3, fillOpacity: 0.3 }
-        }).addTo(drawLayerGroup);
-
-        const popupHtml = `
-          <div class="p-3 space-y-2 text-xs">
-            <div class="font-bold text-slate-800">${escapeHtml(commune)} — ${escapeHtml(refCad)}</div>
-            <div class="text-slate-600">Surface calculée : <strong>${areaHa} ha</strong></div>
-            <button onclick="addCadastreParcelFromTemp()" class="w-full py-1.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold transition">
-              + Ajouter cet îlot
-            </button>
-          </div>
-        `;
-
-        window._pendingCadastreParcel = {
-          name: `Îlot ${commune} ${props.section || ''}${props.numero || ''}`.trim(),
-          commune,
-          cadastre: refCad,
-          areaHa,
-          geometry: feat.geometry
-        };
-
-        L.popup().setLatLng([lat, lng]).setContent(popupHtml).openOn(map);
+        addOrToggleCadastreFeature(data.features[0]);
       } catch (err) {
         console.error(err);
         showToast('Impossible d\'interroger le cadastre IGN.', 'error');
       }
     }
 
-    function addCadastreParcelFromTemp() {
-      if (!window._pendingCadastreParcel) return;
-      const p = window._pendingCadastreParcel;
+    function addOrToggleCadastreFeature(feat, forceAdd = false) {
+      const props = feat.properties || {};
+      const codeInsee = props.code_insee || '';
+      const commune = props.nom_com || codeInsee || 'Commune';
+      const section = (props.section || '').trim();
+      const numero = (props.numero || '').trim();
+      const key = `${codeInsee}-${section}-${numero}`;
+
+      const existingIdx = selectedCadastreFeatures.findIndex(f => f.key === key);
+      if (existingIdx >= 0 && !forceAdd) {
+        selectedCadastreFeatures.splice(existingIdx, 1);
+        showToast(`Parcelle ${section} n°${numero} retirée de la sélection.`, 'info');
+      } else if (existingIdx === -1) {
+        const areaHa = computeAreaHa(feat.geometry);
+        selectedCadastreFeatures.push({
+          key,
+          commune,
+          section,
+          numero,
+          refCad: `Section ${section || '?'} n°${numero || '?'}`,
+          areaHa,
+          geometry: feat.geometry
+        });
+        showToast(`+ ${commune} (${section} n°${numero} · ${areaHa} ha)`, 'success');
+      }
+
+      renderMultiCadastrePreview();
+      updateReservationCounter();
+      updateMultiCadHelperText();
+    }
+
+    function renderMultiCadastrePreview() {
+      drawLayerGroup.clearLayers();
+      const color = isReservationMode ? '#ec4899' : '#059669';
+      selectedCadastreFeatures.forEach(item => {
+        L.geoJSON(item.geometry, {
+          style: { color, weight: 3, fillColor: color, fillOpacity: 0.35, dashArray: '4,4' }
+        }).bindTooltip(`${item.commune} · ${item.section} ${item.numero} (${item.areaHa} ha)`).addTo(drawLayerGroup);
+      });
+    }
+
+    function clearMultiCadastreSelection() {
+      selectedCadastreFeatures = [];
+      if (drawLayerGroup) drawLayerGroup.clearLayers();
+      updateReservationCounter();
+      updateMultiCadHelperText();
+    }
+
+    function updateReservationCounter() {
+      const count = selectedCadastreFeatures.length;
+      const ha = selectedCadastreFeatures.reduce((s, f) => s + f.areaHa, 0);
+      const elC = document.getElementById('resCadCount');
+      const elH = document.getElementById('resCadHa');
+      if (elC) elC.textContent = `${count} parcelle${count > 1 ? 's' : ''}`;
+      if (elH) elH.textContent = `${ha.toFixed(2)} ha`;
+    }
+
+    function updateMultiCadHelperText() {
+      if (currentTool !== 'cadastre') return;
+      const count = selectedCadastreFeatures.length;
+      const ha = selectedCadastreFeatures.reduce((s, f) => s + f.areaHa, 0);
+      const helperText = document.getElementById('toolHelperText');
+      if (count === 0) {
+        helperText.textContent = 'Cliquez sur 1 ou plusieurs parcelles cadastrales pour les sélectionner.';
+      } else {
+        helperText.innerHTML = `<strong>${count} parcelle${count > 1 ? 's' : ''} sélectionnée${count > 1 ? 's' : ''}</strong> (${ha.toFixed(2)} ha cumulés). Cliquez sur d'autres parcelles ou sur <em>Créer l'îlot</em>.`;
+      }
+    }
+
+    function mergeGeometriesList(geometries) {
+      if (!geometries || geometries.length === 0) return null;
+      if (geometries.length === 1) return JSON.parse(JSON.stringify(geometries[0]));
+
+      // Tentative d'union topologique propre via Turf.js (fusionne les limites adjacentes)
+      try {
+        let acc = turf.feature(geometries[0]);
+        for (let i = 1; i < geometries.length; i++) {
+          const unioned = turf.union(acc, turf.feature(geometries[i]));
+          if (unioned) acc = unioned;
+        }
+        if (acc && acc.geometry) return acc.geometry;
+      } catch (err) {
+        console.warn('Fallback MultiPolygon suite erreur turf.union :', err);
+      }
+
+      // Fallback robuste : MultiPolygon combinant tous les anneaux
+      const multiCoords = [];
+      geometries.forEach(g => {
+        if (!g) return;
+        if (g.type === 'Polygon') multiCoords.push(g.coordinates);
+        else if (g.type === 'MultiPolygon') multiCoords.push(...g.coordinates);
+      });
+      return { type: 'MultiPolygon', coordinates: multiCoords };
+    }
+
+    function summarizeCadastreSelection(list) {
+      const communes = [...new Set(list.map(i => i.commune).filter(Boolean))];
+      const communeStr = communes.join(' / ');
+      // Regrouper par section : Section B n°142, 143
+      const bySec = {};
+      list.forEach(i => {
+        const s = i.section || '?';
+        if (!bySec[s]) bySec[s] = [];
+        bySec[s].push(i.numero || '?');
+      });
+      const cadastreStr = Object.entries(bySec)
+        .map(([sec, nums]) => `Section ${sec} n°${nums.join(', ')}`)
+        .join(' ; ');
+      const first = list[0];
+      const name = list.length === 1
+        ? `Îlot ${first.commune} ${first.section}${first.numero}`
+        : `Îlot ${communes[0] || ''} (${list.length} parcelles)`.trim();
+      return { communeStr, cadastreStr, name };
+    }
+
+    async function createIlotFromMultiCadastre() {
+      if (selectedCadastreFeatures.length === 0) {
+        showToast('Sélectionnez au moins une parcelle cadastrale sur la carte.', 'warning');
+        return;
+      }
+
+      const mergedGeom = mergeGeometriesList(selectedCadastreFeatures.map(f => f.geometry));
+      const areaHa = computeAreaHa(mergedGeom);
+      const { communeStr, cadastreStr, name } = summarizeCadastreSelection(selectedCadastreFeatures);
+
+      // Association automatique de la culture RPG
+      showToast('Recherche automatique de la culture RPG...', 'info');
+      const rpgCrop = await queryRpgForGeometry(mergedGeom);
+
       const newParcel = {
         id: 'ilot-' + Date.now(),
-        name: p.name,
-        commune: p.commune,
-        cadastre: p.cadastre,
-        areaHa: p.areaHa,
-        crop: '',
+        name,
+        commune: communeStr,
+        cadastre: cadastreStr,
+        areaHa,
+        crop: rpgCrop || '',
         status: 'a_verifier',
         deleted: false,
-        checks: { access: false, obstacles: false, relief: false, flyby: false },
+        checks: { access: false, obstacle: false, aero: false },
         notes: '',
-        geometry: p.geometry
+        geometry: mergedGeom
       };
+
       parcels.unshift(newParcel);
       saveParcelsLocal();
       syncParcelToCloud(newParcel);
-      map.closePopup();
-      drawLayerGroup.clearLayers();
-      window._pendingCadastreParcel = null;
+      clearMultiCadastreSelection();
+      setTool('none');
       renderAll();
       openParcelModal(newParcel.id);
-      showToast('Parcelle cadastrale ajoutée !', 'success');
+      showToast(rpgCrop ? `Îlot créé avec RPG : ${rpgCrop}` : 'Îlot créé à partir du cadastre !', 'success');
     }
 
+    // =========================================================================
+    // ASSOCIATION AUTOMATIQUE DU RPG (API IGN APICARTO + WFS GÉOPLATEFORME)
+    // =========================================================================
+    async function queryRpgForGeometry(geometry) {
+      if (!geometry || typeof turf === 'undefined') return '';
+      try {
+        const pt = turf.pointOnFeature(geometry);
+        const [lng, lat] = pt.geometry.coordinates;
+        const pointJson = encodeURIComponent(JSON.stringify({ type: 'Point', coordinates: [lng, lat] }));
+
+        // 1) Tentative via API Carto IGN RPG v2 (millésimes récents)
+        for (const year of ['2023', '2022', '2021']) {
+          try {
+            const r = await fetch(`https://apicarto.ign.fr/api/rpg/v2?annee=${year}&geom=${pointJson}`);
+            if (r.ok) {
+              const d = await r.json();
+              if (d.features && d.features.length > 0) {
+                const p = d.features[0].properties || {};
+                const code = p.code_cultu || p.CODE_CULTU || '';
+                if (code) {
+                  const label = RPG_CULTURE_LABELS[code] || p.libelle_cultu || 'Culture PAC';
+                  return `${label} (RPG ${year} : ${code})`;
+                }
+              }
+            }
+          } catch (e) {}
+        }
+
+        // 2) Fallback WFS Géoplateforme RPG.LATEST
+        const delta = 0.00015;
+        const bbox = `${lat - delta},${lng - delta},${lat + delta},${lng + delta},urn:ogc:def:crs:EPSG::4326`;
+        const wfsUrl = `https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=RPG.LATEST:parcelles_graphiques&BBOX=${bbox}&OUTPUTFORMAT=application/json&COUNT=1`;
+        const rWfs = await fetch(wfsUrl);
+        if (rWfs.ok) {
+          const dWfs = await rWfs.json();
+          if (dWfs.features && dWfs.features.length > 0) {
+            const p = dWfs.features[0].properties || {};
+            const code = p.code_cultu || p.CODE_CULTU || '';
+            if (code) {
+              const label = RPG_CULTURE_LABELS[code] || 'Culture PAC';
+              return `${label} (RPG : ${code})`;
+            }
+          }
+        }
+      } catch (err) {
+        console.warn('RPG non trouvé pour cette géométrie :', err);
+      }
+      return '';
+    }
+
+    async function associateRpgForCurrentModal() {
+      const id = document.getElementById('editParcelId').value;
+      const p = parcels.find(item => item.id === id);
+      if (!p || !p.geometry) return;
+
+      showToast('Interrogation du RPG IGN en cours...', 'info');
+      const crop = await queryRpgForGeometry(p.geometry);
+      if (crop) {
+        document.getElementById('editCrop').value = crop;
+        showToast(`RPG associé : ${crop}`, 'success');
+      } else {
+        showToast('Aucune parcelle RPG déclarée trouvée sous cet îlot.', 'warning');
+      }
+    }
+
+    // =========================================================================
+    // TRACÉ LIBRE D'UN ÎLOT POLYGONE
+    // =========================================================================
     function addPolygonVertex(latlng) {
       drawingPoints.push([latlng.lng, latlng.lat]);
       L.circleMarker(latlng, {
@@ -970,14 +1676,15 @@
       }
     }
 
-    function finishPolygonDraw() {
+    async function finishPolygonDraw() {
       if (drawingPoints.length < 3) {
-        showToast('Placez au moins 3 points pour former un îlot.', 'warning');
+        showToast('Placez au moins 3 sommets pour former un îlot.', 'warning');
         return;
       }
       const ring = [...drawingPoints, drawingPoints[0]];
       const geometry = { type: 'Polygon', coordinates: [ring] };
       const areaHa = computeAreaHa(geometry);
+      const rpgCrop = await queryRpgForGeometry(geometry);
 
       const newParcel = {
         id: 'ilot-' + Date.now(),
@@ -985,10 +1692,10 @@
         commune: '',
         cadastre: '',
         areaHa,
-        crop: '',
+        crop: rpgCrop || '',
         status: 'a_verifier',
         deleted: false,
-        checks: { access: false, obstacles: false, relief: false, flyby: false },
+        checks: { access: false, obstacle: false, aero: false },
         notes: '',
         geometry
       };
@@ -1002,6 +1709,563 @@
       showToast('Îlot tracé et enregistré !', 'success');
     }
 
+    // =========================================================================
+    // MODIFIER LES LIMITES D'UN ÎLOT UNE FOIS CRÉÉ (ÉDITEUR DE SOMMETS)
+    // =========================================================================
+    function startEditGeometryFromModal() {
+      const id = document.getElementById('editParcelId').value;
+      closeParcelModal();
+      startEditParcelGeometry(id);
+    }
+
+    function startEditParcelGeometry(id) {
+      if (isLocked) return;
+      const p = parcels.find(item => item.id === id);
+      if (!p || !p.geometry) return;
+
+      map.closePopup();
+      setTool('edit_geometry');
+      editingParcelId = id;
+
+      // Extraire les anneaux extérieurs (supporte Polygon et MultiPolygon)
+      editingRings = [];
+      if (p.geometry.type === 'Polygon') {
+        const ring = p.geometry.coordinates[0].slice(0, -1).map(c => [c[0], c[1]]);
+        editingRings.push(ring);
+      } else if (p.geometry.type === 'MultiPolygon') {
+        p.geometry.coordinates.forEach(poly => {
+          if (poly[0] && poly[0].length >= 4) {
+            editingRings.push(poly[0].slice(0, -1).map(c => [c[0], c[1]]));
+          }
+        });
+      }
+
+      renderMapParcels(); // Masque l'îlot en cours d'édition de la couche statique
+      rebuildGeometryEditorHandles();
+
+      const tempLayer = L.geoJSON(p.geometry);
+      map.fitBounds(tempLayer.getBounds(), { padding: [60, 60], maxZoom: 18 });
+      showToast('Déplacez les points blancs, cliquez sur "+" pour ajouter un sommet, clic droit pour supprimer.', 'info');
+    }
+
+    function buildEditedGeometryObject() {
+      if (editingRings.length === 1) {
+        const closed = [...editingRings[0], editingRings[0][0]];
+        return { type: 'Polygon', coordinates: [closed] };
+      }
+      return {
+        type: 'MultiPolygon',
+        coordinates: editingRings.map(r => [[...r, r[0]]])
+      };
+    }
+
+    function rebuildGeometryEditorHandles() {
+      editGeomLayerGroup.clearLayers();
+      const geom = buildEditedGeometryObject();
+      const areaHa = computeAreaHa(geom);
+
+      editingPreviewLayer = L.geoJSON(geom, {
+        style: { color: '#059669', weight: 3, dashArray: '6,4', fillColor: '#10b981', fillOpacity: 0.25 }
+      }).addTo(editGeomLayerGroup);
+
+      const helperText = document.getElementById('toolHelperText');
+      if (helperText) {
+        helperText.innerHTML = `<strong>Modification des limites</strong> (${areaHa} ha) — Glissez les sommets blancs, cliquez sur <strong>● vert</strong> pour insérer un point, clic droit pour supprimer.`;
+      }
+
+      editingRings.forEach((ring, rIdx) => {
+        for (let i = 0; i < ring.length; i++) {
+          const [lng, lat] = ring[i];
+          // Poignée sommet principal
+          const marker = L.marker([lat, lng], {
+            draggable: true,
+            icon: L.divIcon({ className: 'vertex-handle', iconSize: [12, 12] })
+          }).addTo(editGeomLayerGroup);
+
+          marker.on('drag', ev => {
+            const ll = ev.target.getLatLng();
+            editingRings[rIdx][i] = [ll.lng, ll.lat];
+            if (editingPreviewLayer) editGeomLayerGroup.removeLayer(editingPreviewLayer);
+            const g = buildEditedGeometryObject();
+            editingPreviewLayer = L.geoJSON(g, {
+              style: { color: '#059669', weight: 3, dashArray: '6,4', fillColor: '#10b981', fillOpacity: 0.25 }
+            }).addTo(editGeomLayerGroup);
+          });
+
+          marker.on('dragend', () => rebuildGeometryEditorHandles());
+
+          marker.on('contextmenu', ev => {
+            L.DomEvent.stopPropagation(ev);
+            if (editingRings[rIdx].length <= 3) {
+              showToast('Un polygone doit conserver au moins 3 sommets.', 'warning');
+              return;
+            }
+            editingRings[rIdx].splice(i, 1);
+            rebuildGeometryEditorHandles();
+          });
+
+          // Poignée milieu de segment (+) pour ajouter un sommet
+          const next = ring[(i + 1) % ring.length];
+          const midLat = (lat + next[1]) / 2;
+          const midLng = (lng + next[0]) / 2;
+          const midMarker = L.marker([midLat, midLng], {
+            icon: L.divIcon({ className: 'midpoint-handle', iconSize: [10, 10] }),
+            title: 'Cliquer pour ajouter un sommet'
+          }).addTo(editGeomLayerGroup);
+
+          midMarker.on('click', ev => {
+            L.DomEvent.stopPropagation(ev);
+            editingRings[rIdx].splice(i + 1, 0, [midLng, midLat]);
+            rebuildGeometryEditorHandles();
+          });
+        }
+      });
+    }
+
+    function saveGeometryEdit() {
+      if (!editingParcelId) return;
+      const idx = parcels.findIndex(p => p.id === editingParcelId);
+      if (idx === -1) return;
+
+      const newGeom = buildEditedGeometryObject();
+      parcels[idx].geometry = newGeom;
+      parcels[idx].areaHa = computeAreaHa(newGeom);
+
+      saveParcelsLocal();
+      syncParcelToCloud(parcels[idx]);
+      clearEditGeometryTemp();
+      setTool('none');
+      renderAll();
+      showToast(`Nouvelles limites enregistrées (${parcels[idx].areaHa} ha).`, 'success');
+    }
+
+    function clearEditGeometryTemp() {
+      editingParcelId = null;
+      editingRings = [];
+      editingPreviewLayer = null;
+      if (editGeomLayerGroup) editGeomLayerGroup.clearLayers();
+    }
+
+    // =========================================================================
+    // REGROUPER PLUSIEURS ÎLOTS DE MÊME STATUT
+    // =========================================================================
+    function toggleSelectParcelForMerge(id) {
+      if (isLocked || currentTool !== 'merge') return;
+      const target = getActiveParcels().find(p => p.id === id);
+      if (!target) return;
+
+      const existingIdx = selectedMergeIds.indexOf(id);
+      if (existingIdx >= 0) {
+        selectedMergeIds.splice(existingIdx, 1);
+      } else {
+        if (selectedMergeIds.length > 0) {
+          const first = getActiveParcels().find(p => p.id === selectedMergeIds[0]);
+          if (first && first.status !== target.status) {
+            const st1 = STATUS_CONFIG[first.status]?.label || first.status;
+            const st2 = STATUS_CONFIG[target.status]?.label || target.status;
+            showToast(`Impossible : les îlots doivent avoir le même statut (${st1} ≠ ${st2}).`, 'warning');
+            return;
+          }
+        }
+        selectedMergeIds.push(id);
+      }
+
+      const helperText = document.getElementById('toolHelperText');
+      if (selectedMergeIds.length === 0) {
+        helperText.textContent = 'Cliquez sur au moins 2 îlots ayant le MÊME statut pour les regrouper.';
+      } else {
+        const selParcels = selectedMergeIds.map(pid => getActiveParcels().find(x => x.id === pid)).filter(Boolean);
+        const ha = selParcels.reduce((s, x) => s + (Number(x.areaHa) || 0), 0);
+        const stLbl = STATUS_CONFIG[selParcels[0].status]?.label || '';
+        helperText.innerHTML = `<strong>${selParcels.length} îlot(s) [${escapeHtml(stLbl)}]</strong> sélectionné(s) (${ha.toFixed(2)} ha).`;
+      }
+      renderAll();
+    }
+
+    function executeMergeIlots() {
+      if (selectedMergeIds.length < 2) {
+        showToast('Sélectionnez au moins 2 îlots du même statut à regrouper.', 'warning');
+        return;
+      }
+      const list = selectedMergeIds.map(id => getActiveParcels().find(p => p.id === id)).filter(Boolean);
+      const refStatus = list[0].status;
+      if (list.some(p => p.status !== refStatus)) {
+        showToast('Tous les îlots sélectionnés doivent être dans le même statut.', 'error');
+        return;
+      }
+
+      const mergedGeom = mergeGeometriesList(list.map(p => p.geometry));
+      const areaHa = computeAreaHa(mergedGeom);
+      const communes = [...new Set(list.map(p => p.commune).filter(Boolean))].join(' / ');
+      const cadastres = [...new Set(list.map(p => p.cadastre).filter(Boolean))].join(' ; ');
+      const crops = [...new Set(list.map(p => p.crop).filter(Boolean))].join(' / ');
+      const notes = list.map(p => p.notes).filter(Boolean).join('\n');
+
+      const mergedParcel = {
+        id: 'ilot-groupe-' + Date.now(),
+        name: `${list[0].name} (Regroupement ${list.length} îlots)`,
+        commune: communes,
+        cadastre: cadastres,
+        areaHa,
+        crop: crops,
+        status: refStatus,
+        deleted: false,
+        checks: {
+          access: list.every(p => p.checks?.access),
+          obstacle: list.every(p => p.checks?.obstacle ?? p.checks?.obstacles),
+          aero: list.every(p => p.checks?.aero ?? p.checks?.flyby)
+        },
+        notes,
+        geometry: mergedGeom
+      };
+
+      // Déplacer les anciens îlots composants dans la corbeille pour traçabilité sans doublon carte
+      list.forEach(oldP => {
+        oldP.deleted = true;
+        syncParcelToCloud(oldP);
+      });
+
+      parcels.unshift(mergedParcel);
+      saveParcelsLocal();
+      syncParcelToCloud(mergedParcel);
+
+      setTool('none');
+      renderAll();
+      focusParcel(mergedParcel.id);
+      showToast(`${list.length} îlots regroupés en un seul (${areaHa} ha) !`, 'success');
+    }
+
+    // =========================================================================
+    // RECHERCHE PAR NUMÉRO DE PARCELLE CADASTRALE
+    // =========================================================================
+    async function resolveInseeCode(query) {
+      const clean = query.trim();
+      if (/^\d{5}$/.test(clean)) {
+        // Peut être soit un code INSEE (ex: 31105), soit un code postal (ex: 31390)
+        const rCp = await fetch(`https://geo.api.gouv.fr/communes?codePostal=${clean}&fields=nom,code&limit=5`);
+        if (rCp.ok) {
+          const dCp = await rCp.json();
+          if (dCp.length > 0) return { code: dCp[0].code, nom: dCp[0].nom };
+        }
+        return { code: clean, nom: clean };
+      }
+      const rNom = await fetch(`https://geo.api.gouv.fr/communes?nom=${encodeURIComponent(clean)}&codeDepartement=31&fields=nom,code&boost=population&limit=5`);
+      if (rNom.ok) {
+        const dNom = await rNom.json();
+        if (dNom.length > 0) return { code: dNom[0].code, nom: dNom[0].nom };
+      }
+      const rAny = await fetch(`https://geo.api.gouv.fr/communes?nom=${encodeURIComponent(clean)}&fields=nom,code&boost=population&limit=1`);
+      if (rAny.ok) {
+        const dAny = await rAny.json();
+        if (dAny.length > 0) return { code: dAny[0].code, nom: dAny[0].nom };
+      }
+      return null;
+    }
+
+    async function searchCadastreParcel(e) {
+      e.preventDefault();
+      const comInput = document.getElementById('searchCadCommune').value;
+      const rawSec = document.getElementById('searchCadSection').value.trim().toUpperCase();
+      const rawNum = document.getElementById('searchCadNumero').value.trim();
+
+      const btn = document.getElementById('btnSearchCadSubmit');
+      btn.disabled = true;
+      showToast('Recherche de la parcelle cadastrale...', 'info');
+
+      try {
+        const com = await resolveInseeCode(comInput);
+        if (!com) {
+          showToast('Commune introuvable.', 'error');
+          btn.disabled = false;
+          return;
+        }
+
+        const numPadded = rawNum.padStart(4, '0');
+        const secCandidates = rawSec.length === 1 ? [`0${rawSec}`, rawSec] : [rawSec];
+
+        let foundFeature = null;
+        for (const sec of secCandidates) {
+          const url = `https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=${com.code}&section=${encodeURIComponent(sec)}&numero=${encodeURIComponent(numPadded)}`;
+          const r = await fetch(url);
+          if (r.ok) {
+            const d = await r.json();
+            if (d.features && d.features.length > 0) {
+              foundFeature = d.features[0];
+              break;
+            }
+          }
+        }
+
+        if (!foundFeature) {
+          showToast(`Parcelle ${rawSec} n°${numPadded} introuvable sur ${com.nom}.`, 'warning');
+          btn.disabled = false;
+          return;
+        }
+
+        searchHighlightGroup.clearLayers();
+        const layer = L.geoJSON(foundFeature.geometry, {
+          style: { color: '#0284c7', weight: 3.5, fillColor: '#38bdf8', fillOpacity: 0.3 }
+        }).addTo(searchHighlightGroup);
+
+        map.fitBounds(layer.getBounds(), { padding: [70, 70], maxZoom: 18 });
+        const areaHa = computeAreaHa(foundFeature.geometry);
+        const props = foundFeature.properties || {};
+        window._lastSearchedCadFeature = foundFeature;
+
+        const canSelect = !isLocked || isReservationMode;
+        const popupHtml = `
+          <div class="p-3 space-y-2 text-xs">
+            <div class="font-bold text-slate-800">${escapeHtml(props.nom_com || com.nom)} — Section ${escapeHtml(props.section)} n°${escapeHtml(props.numero)}</div>
+            <div class="text-slate-600">Surface cadastrale : <strong>${areaHa} ha</strong></div>
+            ${canSelect ? `
+              <button onclick="selectSearchedCadastreFeature()" class="w-full py-1.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold transition">
+                + Sélectionner cette parcelle
+              </button>
+            ` : `<div class="text-[11px] text-slate-400 italic">Activez Adhésion ou PIN Équipe pour créer un îlot.</div>`}
+          </div>
+        `;
+        L.popup().setLatLng(layer.getBounds().getCenter()).setContent(popupHtml).openOn(map);
+        showToast(`Parcelle localisée sur ${com.nom} !`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Erreur lors de la recherche cadastrale.', 'error');
+      }
+      btn.disabled = false;
+    }
+
+    function selectSearchedCadastreFeature() {
+      const feat = window._lastSearchedCadFeature;
+      if (!feat) return;
+      searchHighlightGroup.clearLayers();
+      map.closePopup();
+
+      if (isReservationMode) {
+        addOrToggleCadastreFeature(feat, true);
+      } else if (!isLocked) {
+        if (currentTool !== 'cadastre') setTool('cadastre');
+        addOrToggleCadastreFeature(feat, true);
+      }
+    }
+
+    // =========================================================================
+    // RÈGLE DE MESURE (DISTANCES & AIRES)
+    // =========================================================================
+    function toggleMeasureTool(mode) {
+      if (measureMode === mode) {
+        clearMeasurements();
+        return;
+      }
+      if (currentTool !== 'none') setTool('none');
+
+      measureMode = mode;
+      measurePoints = [];
+      measureLayerGroup.clearLayers();
+
+      document.getElementById('map').classList.add('cursor-crosshair-map');
+      document.getElementById('btnMeasureDist').classList.toggle('bg-sky-100', mode === 'distance');
+      document.getElementById('btnMeasureArea').classList.toggle('bg-emerald-100', mode === 'area');
+      document.getElementById('btnMeasureClear').classList.remove('hidden');
+      document.getElementById('measureInfoBox').classList.remove('hidden');
+      document.getElementById('measureInfoText').textContent = mode === 'distance'
+        ? 'Règle Distance : cliquez sur la carte pour ajouter des points.'
+        : 'Règle Surface : cliquez sur au moins 3 points pour calculer l\'aire.';
+    }
+
+    function addMeasurePoint(latlng) {
+      measurePoints.push([latlng.lng, latlng.lat]);
+      redrawMeasurement();
+    }
+
+    function redrawMeasurement() {
+      measureLayerGroup.clearLayers();
+      const latlngs = measurePoints.map(p => [p[1], p[0]]);
+
+      latlngs.forEach(ll => {
+        L.circleMarker(ll, { radius: 4.5, color: '#0284c7', weight: 2, fillColor: '#ffffff', fillOpacity: 1 }).addTo(measureLayerGroup);
+      });
+
+      const infoEl = document.getElementById('measureInfoText');
+
+      if (measureMode === 'distance') {
+        if (latlngs.length >= 2) {
+          const line = L.polyline(latlngs, { color: '#0284c7', weight: 3, dashArray: '6,4' }).addTo(measureLayerGroup);
+          const lineGeo = turf.lineString(measurePoints);
+          const km = turf.length(lineGeo, { units: 'kilometers' });
+          const label = km >= 1 ? `${km.toFixed(2)} km (${Math.round(km * 1000)} m)` : `${Math.round(km * 1000)} m`;
+          infoEl.innerHTML = `Distance totale : <strong class="text-white">${label}</strong>`;
+          line.bindTooltip(label, { permanent: true, className: 'measure-tooltip' });
+        }
+      } else if (measureMode === 'area') {
+        if (latlngs.length === 2) {
+          L.polyline(latlngs, { color: '#059669', weight: 2.5, dashArray: '5,5' }).addTo(measureLayerGroup);
+        } else if (latlngs.length >= 3) {
+          const poly = L.polygon(latlngs, { color: '#059669', weight: 2.5, fillColor: '#10b981', fillOpacity: 0.25 }).addTo(measureLayerGroup);
+          const closed = [...measurePoints, measurePoints[0]];
+          const polyGeo = turf.polygon([closed]);
+          const sqm = turf.area(polyGeo);
+          const ha = sqm / 10000;
+          const perimKm = turf.length(turf.lineString(closed), { units: 'kilometers' });
+          const areaStr = ha >= 0.1 ? `${ha.toFixed(2)} ha (${Math.round(sqm)} m²)` : `${Math.round(sqm)} m²`;
+          infoEl.innerHTML = `Surface : <strong class="text-emerald-300">${areaStr}</strong><br/><span class="text-[11px] text-slate-300">Périmètre : ${Math.round(perimKm * 1000)} m</span>`;
+          poly.bindTooltip(`${ha.toFixed(2)} ha`, { permanent: true, direction: 'center', className: 'measure-tooltip' });
+        }
+      }
+    }
+
+    function finishMeasurement() {
+      measureMode = null;
+      document.getElementById('map').classList.remove('cursor-crosshair-map');
+      document.getElementById('btnMeasureDist').classList.remove('bg-sky-100');
+      document.getElementById('btnMeasureArea').classList.remove('bg-emerald-100');
+      showToast('Mesure figée sur la carte (cliquez sur la gomme pour effacer).', 'info');
+    }
+
+    function clearMeasurements() {
+      measureMode = null;
+      measurePoints = [];
+      if (measureLayerGroup) measureLayerGroup.clearLayers();
+      if (!isReservationMode && currentTool === 'none') {
+        document.getElementById('map').classList.remove('cursor-crosshair-map');
+      }
+      document.getElementById('btnMeasureDist').classList.remove('bg-sky-100');
+      document.getElementById('btnMeasureArea').classList.remove('bg-emerald-100');
+      document.getElementById('btnMeasureClear').classList.add('hidden');
+      document.getElementById('measureInfoBox').classList.add('hidden');
+    }
+
+    // =========================================================================
+    // SOUMISSION FORMULAIRE PROFIL RÉSERVATION / ADHÉSION + ENVOI EMAIL
+    // =========================================================================
+    async function openReservationFormModal() {
+      if (selectedCadastreFeatures.length === 0) {
+        showToast('Cliquez d\'abord sur au moins une parcelle cadastrale sur la carte.', 'warning');
+        return;
+      }
+
+      const mergedGeom = mergeGeometriesList(selectedCadastreFeatures.map(f => f.geometry));
+      const areaHa = computeAreaHa(mergedGeom);
+      const { communeStr, cadastreStr } = summarizeCadastreSelection(selectedCadastreFeatures);
+
+      document.getElementById('resSummaryBox').innerHTML = `
+        <div class="font-bold text-slate-800">${selectedCadastreFeatures.length} parcelle(s) sélectionnée(s) — <span class="text-pink-700">${areaHa} ha</span></div>
+        <div><strong>Commune(s) :</strong> ${escapeHtml(communeStr)}</div>
+        <div class="truncate"><strong>Références :</strong> ${escapeHtml(cadastreStr)}</div>
+      `;
+
+      document.getElementById('reservationFormModal').classList.remove('hidden');
+
+      // Pré-remplissage RPG automatique en arrière-plan
+      const cropInput = document.getElementById('resCrop');
+      if (!cropInput.value) {
+        const detected = await queryRpgForGeometry(mergedGeom);
+        if (detected) cropInput.value = detected;
+      }
+    }
+
+    function closeReservationFormModal() {
+      document.getElementById('reservationFormModal').classList.add('hidden');
+    }
+
+    async function submitReservationForm(e) {
+      e.preventDefault();
+      if (selectedCadastreFeatures.length === 0) return;
+
+      const reqType = document.getElementById('resRequestType').value; // 'demande_adhesion' | 'operationnel'
+      const applicantName = document.getElementById('resApplicantName').value.trim();
+      const applicantPhone = document.getElementById('resApplicantPhone').value.trim();
+      const applicantEmail = document.getElementById('resApplicantEmail').value.trim();
+      const crop = document.getElementById('resCrop').value.trim();
+      const notes = document.getElementById('resNotes').value.trim();
+
+      const mergedGeom = mergeGeometriesList(selectedCadastreFeatures.map(f => f.geometry));
+      const areaHa = computeAreaHa(mergedGeom);
+      const { communeStr, cadastreStr } = summarizeCadastreSelection(selectedCadastreFeatures);
+
+      const newParcel = {
+        id: 'adh-' + Date.now(),
+        name: `${applicantName} — ${communeStr}`,
+        commune: communeStr,
+        cadastre: cadastreStr,
+        areaHa,
+        crop,
+        status: reqType,
+        deleted: false,
+        checks: { access: false, obstacle: false, aero: false },
+        notes,
+        applicant: {
+          name: applicantName,
+          phone: applicantPhone,
+          email: applicantEmail,
+          submittedAt: new Date().toISOString()
+        },
+        geometry: mergedGeom
+      };
+
+      // 1. Enregistrement immédiat dans Supabase
+      parcels.unshift(newParcel);
+      saveParcelsLocal();
+      await syncParcelToCloud(newParcel);
+
+      // 2. Notification Webhook automatique si configurée
+      let webhookSent = false;
+      if (FORM_WEBHOOK_URL) {
+        try {
+          const resp = await fetch(FORM_WEBHOOK_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            body: JSON.stringify({
+              sujet: `[CASDAR Carbonne] ${STATUS_CONFIG[reqType]?.label} — ${applicantName} (${areaHa} ha)`,
+              exploitant: applicantName,
+              telephone: applicantPhone,
+              email: applicantEmail,
+              commune: communeStr,
+              cadastre: cadastreStr,
+              surface_ha: areaHa,
+              culture: crop,
+              note: notes
+            })
+          });
+          webhookSent = resp.ok;
+        } catch (err) {
+          console.warn('Erreur envoi webhook email :', err);
+        }
+      }
+
+      closeReservationFormModal();
+      clearMultiCadastreSelection();
+      renderAll();
+      focusParcel(newParcel.id);
+
+      // 3. Proposer confirmation d'envoi mail si pas de webhook configuré
+      if (webhookSent) {
+        showToast('Demande enregistrée sur la carte et transmise par e-mail !', 'success');
+      } else {
+        const subject = encodeURIComponent(`[CASDAR Carbonne] ${STATUS_CONFIG[reqType]?.label} - ${applicantName}`);
+        const body = encodeURIComponent(
+          `Bonjour,\n\nUne nouvelle demande a été enregistrée sur la carte CASDAR Carbonne :\n\n` +
+          `- Objet : ${STATUS_CONFIG[reqType]?.label}\n` +
+          `- Nom / Exploitation : ${applicantName}\n` +
+          `- Téléphone : ${applicantPhone}\n` +
+          `- Email : ${applicantEmail}\n` +
+          `- Commune(s) : ${communeStr}\n` +
+          `- Parcelles cadastrales : ${cadastreStr}\n` +
+          `- Surface totale : ${areaHa} ha\n` +
+          `- Culture : ${crop || 'Non précisée'}\n` +
+          `- Note : ${notes || '-'}\n`
+        );
+        openConfirmModal(
+          'Demande enregistrée sur la carte !',
+          'Votre îlot a bien été créé et synchronisé sur la base CASDAR Carbonne. Souhaitez-vous également ouvrir votre messagerie pour envoyer le récapitulatif par e-mail au coordinateur ?',
+          () => {
+            window.location.href = `mailto:${ADMIN_EMAIL}?subject=${subject}&body=${body}`;
+          }
+        );
+      }
+    }
+
+    // =========================================================================
+    // CALCUL SURFACE TURF.JS
+    // =========================================================================
     function computeAreaHa(geometry) {
       try {
         if (typeof turf !== 'undefined' && geometry) {
@@ -1013,7 +2277,7 @@
     }
 
     // =========================================================================
-    // RENDU CARTE, LISTE & ONGLET CORBEILLE
+    // RENDU CARTE, ARBORESCENCE PAR COMMUNE, RECHERCHE & CORBEILLE
     // =========================================================================
     function getActiveParcels() {
       return parcels.filter(p => !p.deleted);
@@ -1023,20 +2287,53 @@
       return parcels.filter(p => !!p.deleted);
     }
 
+    function handleParcelSearch(val) {
+      parcelSearchQuery = val.trim().toLowerCase();
+      document.getElementById('btnClearParcelSearch').classList.toggle('hidden', !parcelSearchQuery);
+      renderParcelList();
+      renderMapParcels();
+    }
+
+    function clearParcelSearch() {
+      document.getElementById('parcelSearchInput').value = '';
+      handleParcelSearch('');
+    }
+
+    function toggleGroupByCommune() {
+      groupByCommune = !groupByCommune;
+      const btn = document.getElementById('btnToggleGroupCommune');
+      if (groupByCommune) {
+        btn.className = 'px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 text-[10px] font-semibold hover:bg-emerald-200 transition';
+        btn.innerHTML = '<i class="fa-solid fa-folder-tree mr-0.5"></i> Communes';
+      } else {
+        btn.className = 'px-2 py-0.5 rounded-lg bg-slate-200 text-slate-700 text-[10px] font-semibold hover:bg-slate-300 transition';
+        btn.innerHTML = '<i class="fa-solid fa-list mr-0.5"></i> Liste';
+      }
+      renderParcelList();
+    }
+
+    function matchesSearchQuery(p) {
+      if (!parcelSearchQuery) return true;
+      const hay = [p.name, p.commune, p.cadastre, p.crop, p.notes, STATUS_CONFIG[p.status]?.label]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(parcelSearchQuery);
+    }
+
     function setStatusTab(tab) {
       activeTab = tab;
-      ['all', 'valide', 'a_verifier', 'ecartee', 'trash'].forEach(t => {
-        const el = document.getElementById(`tab-${t}`);
-        if (!el) return;
-        if (t === tab) {
-          el.className = 'py-1.5 rounded-lg bg-white text-slate-900 shadow-xs transition flex items-center justify-center gap-0.5';
-        } else {
-          el.className = 'py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition flex items-center justify-center gap-0.5';
-        }
-      });
+      const sel = document.getElementById('statusFilterSelect');
+      const trashBtn = document.getElementById('tab-trash');
 
-      // Afficher le bloc opacité uniquement dans l'onglet "Toutes"
-      document.getElementById('parcelOpacityBlock').classList.toggle('hidden', tab !== 'all');
+      if (tab === 'trash') {
+        trashBtn.className = 'px-2.5 py-1.5 rounded-xl border border-red-300 bg-red-100 text-xs font-bold text-red-700 transition flex items-center gap-1 shrink-0';
+      } else {
+        sel.value = tab;
+        trashBtn.className = 'px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-100 hover:bg-red-50 text-xs font-semibold text-slate-600 hover:text-red-600 transition flex items-center gap-1 shrink-0';
+      }
+
+      document.getElementById('parcelOpacityBlock').classList.toggle('hidden', tab === 'trash');
       renderAll();
     }
 
@@ -1047,36 +2344,60 @@
       updatePresentationSelect();
     }
 
+    function normalizeChecks(checks) {
+      const c = checks || {};
+      return {
+        access: !!c.access,
+        obstacle: !!(c.obstacle ?? c.obstacles),
+        aero: !!(c.aero ?? c.flyby)
+      };
+    }
+
     function renderMapParcels() {
       if (!parcelsLayerGroup) return;
       parcelsLayerGroup.clearLayers();
 
       const active = getActiveParcels();
       active.forEach(p => {
+        if (p.id === editingParcelId) return; // En cours d'édition géométrique
         if (activeTab !== 'all' && activeTab !== 'trash' && p.status !== activeTab) return;
+        if (!matchesSearchQuery(p)) return;
         if (!p.geometry) return;
 
         const cfg = STATUS_CONFIG[p.status] || STATUS_CONFIG.a_verifier;
         const fillOp = parcelOpacities[p.status] ?? 0.40;
+        const isSelectedForMerge = currentTool === 'merge' && selectedMergeIds.includes(p.id);
 
         const layer = L.geoJSON(p.geometry, {
           style: {
-            color: cfg.color,
-            weight: 2.5,
-            opacity: Math.min(1, fillOp + 0.4),
+            color: isSelectedForMerge ? '#0f172a' : cfg.color,
+            weight: isSelectedForMerge ? 4.5 : 2.5,
+            dashArray: isSelectedForMerge ? '6,4' : null,
+            opacity: Math.min(1, fillOp + 0.45),
             fillColor: cfg.color,
-            fillOpacity: fillOp
+            fillOpacity: isSelectedForMerge ? Math.min(0.8, fillOp + 0.25) : fillOp
           }
         });
 
-        layer.bindPopup(buildPopupHtml(p));
+        layer.on('click', ev => {
+          if (measureMode || isReservationMode || currentTool === 'cadastre' || currentTool === 'polygon') return;
+          if (!isLocked && currentTool === 'merge') {
+            L.DomEvent.stopPropagation(ev);
+            toggleSelectParcelForMerge(p.id);
+          }
+        });
+
+        if (currentTool !== 'merge') {
+          layer.bindPopup(buildPopupHtml(p));
+        }
         layer.addTo(parcelsLayerGroup);
       });
     }
 
     function buildPopupHtml(p) {
       const cfg = STATUS_CONFIG[p.status] || STATUS_CONFIG.a_verifier;
-      const checksCount = ['access', 'obstacles', 'relief', 'flyby'].filter(k => p.checks && p.checks[k]).length;
+      const c = normalizeChecks(p.checks);
+      const checksCount = [c.access, c.obstacle, c.aero].filter(Boolean).length;
 
       return `
         <div class="p-3.5 space-y-2 text-xs">
@@ -1088,13 +2409,53 @@
             ${p.commune ? `<div><i class="fa-solid fa-location-dot w-4 text-slate-400"></i> ${escapeHtml(p.commune)}</div>` : ''}
             ${p.cadastre ? `<div><i class="fa-solid fa-map w-4 text-slate-400"></i> ${escapeHtml(p.cadastre)}</div>` : ''}
             <div><i class="fa-solid fa-ruler-combined w-4 text-slate-400"></i> <strong>${p.areaHa || 0} ha</strong> ${p.crop ? `· ${escapeHtml(p.crop)}` : ''}</div>
-            <div><i class="fa-solid fa-clipboard-check w-4 text-emerald-600"></i> Checklist pilote : <strong>${checksCount}/4</strong></div>
+            <div><i class="fa-solid fa-clipboard-check w-4 text-emerald-600"></i> Check-list : <strong>${checksCount}/3</strong> (Accès ${c.access ? '✓' : '·'} Obstacle ${c.obstacle ? '✓' : '·'} Carte aéro ${c.aero ? '✓' : '·'})</div>
+            ${(!isLocked && p.applicant && p.applicant.name) ? `
+              <div class="pt-1 text-pink-700 font-medium"><i class="fa-solid fa-user w-4"></i> ${escapeHtml(p.applicant.name)} ${p.applicant.phone ? '· ' + escapeHtml(p.applicant.phone) : ''}</div>
+            ` : ''}
           </div>
           ${p.notes ? `<p class="p-2 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-600 italic">${escapeHtml(p.notes)}</p>` : ''}
           ${!isLocked ? `
-            <button onclick="openParcelModal('${p.id}')" class="w-full py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold transition">
-              <i class="fa-solid fa-pen mr-1"></i> Modifier la fiche
-            </button>
+            <div class="grid grid-cols-2 gap-1.5 pt-1">
+              <button onclick="openParcelModal('${p.id}')" class="py-1.5 px-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold transition">
+                <i class="fa-solid fa-pen mr-1"></i> Fiche
+              </button>
+              <button onclick="startEditParcelGeometry('${p.id}')" class="py-1.5 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold transition">
+                <i class="fa-solid fa-vector-square mr-1"></i> Limites
+              </button>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function renderParcelCardHtml(p) {
+      const cfg = STATUS_CONFIG[p.status] || STATUS_CONFIG.a_verifier;
+      const isMergeSelected = currentTool === 'merge' && selectedMergeIds.includes(p.id);
+      const clickAction = currentTool === 'merge' ? `toggleSelectParcelForMerge('${p.id}')` : `focusParcel('${p.id}')`;
+
+      return `
+        <div onclick="${clickAction}" class="p-2.5 rounded-2xl border ${isMergeSelected ? 'border-slate-900 bg-emerald-50 ring-2 ring-emerald-500' : 'border-slate-200 bg-white hover:border-emerald-400'} hover:shadow-sm cursor-pointer transition space-y-1">
+          <div class="flex items-start justify-between gap-2">
+            <h4 class="text-xs font-bold text-slate-800 leading-snug flex items-center gap-1.5">
+              ${currentTool === 'merge' ? `<input type="checkbox" ${isMergeSelected ? 'checked' : ''} class="rounded text-emerald-600 pointer-events-none" />` : ''}
+              <span>${escapeHtml(p.name)}</span>
+            </h4>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${cfg.badgeBg}">${cfg.label}</span>
+          </div>
+          <div class="flex items-center justify-between text-[11px] text-slate-500">
+            <span class="truncate">${escapeHtml(p.cadastre || p.crop || p.commune || 'Couloir 31')}</span>
+            <span class="font-semibold text-slate-700 shrink-0 ml-2">${p.areaHa || 0} ha</span>
+          </div>
+          ${(!isLocked && currentTool !== 'merge') ? `
+            <div class="pt-1 flex justify-end gap-2">
+              <button onclick="event.stopPropagation(); startEditParcelGeometry('${p.id}')" class="text-[11px] font-semibold text-amber-700 hover:underline">
+                <i class="fa-solid fa-vector-square mr-0.5"></i> Limites
+              </button>
+              <button onclick="event.stopPropagation(); openParcelModal('${p.id}')" class="text-[11px] font-semibold text-emerald-700 hover:underline">
+                <i class="fa-solid fa-pen mr-0.5"></i> Fiche
+              </button>
+            </div>
           ` : ''}
         </div>
       `;
@@ -1108,7 +2469,7 @@
       document.getElementById('parcelCountBadge').textContent = active.length;
       document.getElementById('trashTabCount').textContent = deleted.length;
 
-      // Cas onglet Corbeille
+      // Onglet Corbeille
       if (activeTab === 'trash') {
         if (deleted.length === 0) {
           container.innerHTML = `<div class="text-center py-8 text-xs text-slate-400"><i class="fa-regular fa-trash-can text-2xl mb-2 block"></i>La corbeille est vide.</div>`;
@@ -1126,7 +2487,7 @@
                 <span class="px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${cfg.badgeBg}">${cfg.label}</span>
               </div>
               <div class="flex items-center justify-end gap-1.5">
-                ${isLocked ? `<span class="text-[10px] text-slate-400 italic">Déverrouillez (PIN) pour gérer</span>` : `
+                ${isLocked ? `<span class="text-[10px] text-slate-400 italic">PIN Équipe requis</span>` : `
                   <button onclick="restoreParcel('${p.id}')" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold transition">
                     <i class="fa-solid fa-rotate-left mr-1"></i> Restaurer
                   </button>
@@ -1141,42 +2502,54 @@
         return;
       }
 
-      // Cas onglets actifs
-      const filtered = active.filter(p => activeTab === 'all' || p.status === activeTab);
+      // Filtrage par statut et barre de recherche
+      const filtered = active.filter(p => (activeTab === 'all' || p.status === activeTab) && matchesSearchQuery(p));
       if (filtered.length === 0) {
-        container.innerHTML = `<div class="text-center py-8 text-xs text-slate-400">Aucun îlot dans cette catégorie.</div>`;
+        container.innerHTML = `<div class="text-center py-8 text-xs text-slate-400">Aucun îlot correspondant.</div>`;
         return;
       }
 
-      container.innerHTML = filtered.map(p => {
-        const cfg = STATUS_CONFIG[p.status] || STATUS_CONFIG.a_verifier;
-        return `
-          <div onclick="focusParcel('${p.id}')" class="p-3 rounded-2xl border border-slate-200 bg-white hover:border-emerald-400 hover:shadow-sm cursor-pointer transition space-y-1.5">
-            <div class="flex items-start justify-between gap-2">
-              <h4 class="text-xs font-bold text-slate-800 leading-snug">${escapeHtml(p.name)}</h4>
-              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${cfg.badgeBg}">${cfg.label}</span>
-            </div>
-            <div class="flex items-center justify-between text-[11px] text-slate-500">
-              <span class="truncate">${escapeHtml(p.commune || p.cadastre || 'Couloir 31')}</span>
-              <span class="font-semibold text-slate-700 shrink-0 ml-2">${p.areaHa || 0} ha</span>
-            </div>
-            ${!isLocked ? `
-              <div class="pt-1 flex justify-end">
-                <button onclick="event.stopPropagation(); openParcelModal('${p.id}')" class="text-[11px] font-semibold text-emerald-700 hover:underline">
-                  <i class="fa-solid fa-pen mr-0.5"></i> Éditer
-                </button>
+      // Vue Arborescence par Commune
+      if (groupByCommune) {
+        const groups = {};
+        filtered.forEach(p => {
+          const com = (p.commune || '').trim() || 'Non rattaché à une commune';
+          if (!groups[com]) groups[com] = [];
+          groups[com].push(p);
+        });
+
+        const sortedCommunes = Object.keys(groups).sort((a, b) => a.localeCompare(b, 'fr'));
+        container.innerHTML = sortedCommunes.map(com => {
+          const items = groups[com];
+          const sumHa = items.reduce((s, x) => s + (Number(x.areaHa) || 0), 0);
+          return `
+            <details open class="rounded-2xl border border-slate-200 bg-slate-50/70 overflow-hidden">
+              <summary class="px-3 py-2 cursor-pointer flex items-center justify-between text-xs font-bold text-slate-700 hover:bg-slate-100">
+                <span class="flex items-center gap-1.5 truncate">
+                  <i class="fa-regular fa-folder-open text-emerald-600"></i>
+                  <span class="truncate">${escapeHtml(com)}</span>
+                  <span class="px-1.5 py-0.2 rounded-full bg-slate-200 text-slate-700 text-[10px]">${items.length}</span>
+                </span>
+                <span class="text-[11px] font-semibold text-emerald-700 shrink-0 ml-2">${sumHa.toFixed(1)} ha</span>
+              </summary>
+              <div class="p-2 space-y-1.5 border-t border-slate-200/70">
+                ${items.map(p => renderParcelCardHtml(p)).join('')}
               </div>
-            ` : ''}
-          </div>
-        `;
-      }).join('');
+            </details>
+          `;
+        }).join('');
+        return;
+      }
+
+      // Vue Liste plate
+      container.innerHTML = filtered.map(p => renderParcelCardHtml(p)).join('');
     }
 
     function focusParcel(id) {
       const p = getActiveParcels().find(item => item.id === id);
       if (!p || !p.geometry) return;
       const tempLayer = L.geoJSON(p.geometry);
-      map.fitBounds(tempLayer.getBounds(), { padding: [60, 60], maxZoom: 16 });
+      map.fitBounds(tempLayer.getBounds(), { padding: [60, 60], maxZoom: 17 });
       const center = tempLayer.getBounds().getCenter();
       L.popup().setLatLng(center).setContent(buildPopupHtml(p)).openOn(map);
     }
@@ -1184,34 +2557,43 @@
     function updateStats() {
       const active = getActiveParcels();
       const totalHa = active.reduce((sum, p) => sum + (Number(p.areaHa) || 0), 0);
-      const valides = active.filter(p => p.status === 'valide').length;
+      const positifs = active.filter(p => ['valide', 'adhesion_validee', 'operationnel'].includes(p.status)).length;
 
       document.getElementById('totalHaBadge').textContent = `${totalHa.toFixed(1)} ha`;
       document.getElementById('presTotalCount').textContent = active.length;
       document.getElementById('presTotalHa').textContent = `${totalHa.toFixed(1)} ha`;
-      document.getElementById('presValideCount').textContent = valides;
+      document.getElementById('presValideCount').textContent = positifs;
     }
 
     // =========================================================================
-    // ÉDITION, CORBEILLE & SUPPRESSION
+    // MODALE FICHE ÎLOT, CORBEILLE & SUPPRESSION
     // =========================================================================
     function openParcelModal(id) {
       if (isLocked) return;
       const p = parcels.find(item => item.id === id);
       if (!p) return;
 
+      const c = normalizeChecks(p.checks);
       document.getElementById('editParcelId').value = p.id;
       document.getElementById('editName').value = p.name || '';
-      document.getElementById('editStatus').value = p.status || 'a_verifier';
+      document.getElementById('editStatus').value = STATUS_CONFIG[p.status] ? p.status : 'a_verifier';
       document.getElementById('editCommune').value = p.commune || '';
       document.getElementById('editCadastre').value = p.cadastre || '';
       document.getElementById('editAreaHa').value = p.areaHa || 0;
       document.getElementById('editCrop').value = p.crop || '';
-      document.getElementById('chkAccess').checked = !!(p.checks && p.checks.access);
-      document.getElementById('chkObstacles').checked = !!(p.checks && p.checks.obstacles);
-      document.getElementById('chkRelief').checked = !!(p.checks && p.checks.relief);
-      document.getElementById('chkFlyby').checked = !!(p.checks && p.checks.flyby);
+      document.getElementById('chkAccess').checked = c.access;
+      document.getElementById('chkObstacles').checked = c.obstacle;
+      document.getElementById('chkAero').checked = c.aero;
       document.getElementById('editNotes').value = p.notes || '';
+
+      // Coordonnées adhérent (toujours accessibles à l'équipe si présentes ou si statut adhésion)
+      const appBlock = document.getElementById('editApplicantBlock');
+      const hasApplicant = (p.applicant && (p.applicant.name || p.applicant.phone || p.applicant.email)) ||
+                           ['demande_adhesion', 'adhesion_validee', 'operationnel'].includes(p.status);
+      appBlock.classList.toggle('hidden', !hasApplicant);
+      document.getElementById('editApplicantName').value = p.applicant?.name || '';
+      document.getElementById('editApplicantPhone').value = p.applicant?.phone || '';
+      document.getElementById('editApplicantEmail').value = p.applicant?.email || '';
 
       document.getElementById('parcelModal').classList.remove('hidden');
     }
@@ -1227,6 +2609,10 @@
       const idx = parcels.findIndex(p => p.id === id);
       if (idx === -1) return;
 
+      const appName = document.getElementById('editApplicantName').value.trim();
+      const appPhone = document.getElementById('editApplicantPhone').value.trim();
+      const appEmail = document.getElementById('editApplicantEmail').value.trim();
+
       parcels[idx] = {
         ...parcels[idx],
         name: document.getElementById('editName').value.trim(),
@@ -1237,10 +2623,12 @@
         crop: document.getElementById('editCrop').value.trim(),
         checks: {
           access: document.getElementById('chkAccess').checked,
-          obstacles: document.getElementById('chkObstacles').checked,
-          relief: document.getElementById('chkRelief').checked,
-          flyby: document.getElementById('chkFlyby').checked
+          obstacle: document.getElementById('chkObstacles').checked,
+          aero: document.getElementById('chkAero').checked
         },
+        applicant: (appName || appPhone || appEmail)
+          ? { ...(parcels[idx].applicant || {}), name: appName, phone: appPhone, email: appEmail }
+          : parcels[idx].applicant,
         notes: document.getElementById('editNotes').value.trim()
       };
 
@@ -1248,7 +2636,7 @@
       syncParcelToCloud(parcels[idx]);
       renderAll();
       closeParcelModal();
-      showToast('Fiche mise à jour.', 'success');
+      showToast('Fiche îlot enregistrée.', 'success');
     }
 
     function deleteCurrentParcel() {
@@ -1259,7 +2647,7 @@
 
       openConfirmModal(
         'Déplacer dans la corbeille ?',
-        'Cet îlot sera masqué de la carte mais restera récupérable depuis l\'onglet Corbeille.',
+        'Cet îlot sera masqué de la carte mais restera récupérable depuis la corbeille.',
         () => {
           parcels[idx].deleted = true;
           saveParcelsLocal();
@@ -1311,7 +2699,7 @@
         presBar.classList.remove('hidden');
         btn.innerHTML = '<i class="fa-solid fa-xmark"></i> <span class="hidden sm:inline">Quitter</span>';
         btn.classList.replace('bg-emerald-600', 'bg-slate-700');
-        setTool('none');
+        cancelActiveTool();
       } else {
         sidebar.classList.remove('hidden');
         presBar.classList.add('hidden');
@@ -1322,8 +2710,7 @@
     }
 
     function toggleSidebar() {
-      const sidebar = document.getElementById('sidebar');
-      sidebar.classList.toggle('-translate-x-full');
+      document.getElementById('sidebar').classList.toggle('-translate-x-full');
     }
 
     function updatePresentationSelect() {
@@ -1355,8 +2742,30 @@
     }
 
     // =========================================================================
-    // SYNCHRONISATION SUPABASE (TEMPS RÉEL) & FALLBACK LOCALSTORAGE
+    // SYNCHRONISATION SUPABASE (TEMPS RÉEL) + CONFIGURATION CLÉ SECOURS
     // =========================================================================
+    function openSbKeyModal() {
+      document.getElementById('sbKeyInput').value = SUPABASE_ANON_KEY;
+      document.getElementById('sbKeyModal').classList.remove('hidden');
+    }
+    function closeSbKeyModal() {
+      document.getElementById('sbKeyModal').classList.add('hidden');
+    }
+    async function saveSbKeyOverride() {
+      const val = document.getElementById('sbKeyInput').value.trim();
+      if (!val) return;
+      localStorage.setItem('casdar_sb_key', val);
+      SUPABASE_ANON_KEY = val;
+      closeSbKeyModal();
+      await initSupabaseAndLoad();
+    }
+    async function resetSbKeyOverride() {
+      localStorage.removeItem('casdar_sb_key');
+      SUPABASE_ANON_KEY = DEFAULT_SUPABASE_KEY;
+      closeSbKeyModal();
+      await initSupabaseAndLoad();
+    }
+
     function updateSyncBadge(connected, text) {
       isCloudConnected = connected;
       const dot = document.getElementById('syncDot');
@@ -1366,15 +2775,13 @@
         lbl.textContent = text || 'Connecté Supabase';
       } else {
         dot.className = 'w-2 h-2 rounded-full bg-amber-400';
-        lbl.textContent = text || 'Mode local';
+        lbl.textContent = text || 'Mode local (Clé ?)';
       }
     }
 
     async function initSupabaseAndLoad() {
       try {
-        if (typeof window.supabase === 'undefined') {
-          throw new Error('SDK Supabase non chargé');
-        }
+        if (typeof window.supabase === 'undefined') throw new Error('SDK Supabase non chargé');
         supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
         await fetchParcelsFromCloud(true);
         subscribeRealtime();
@@ -1396,27 +2803,25 @@
 
         if (error) throw error;
 
-        if (data && data.length > 0) {
+        if (data) {
           parcels = data.map(row => ({
             ...(row.data || {}),
             id: row.id,
             deleted: !!row.deleted
           }));
-        } else {
-          loadParcelsLocal();
         }
         saveParcelsLocal();
         renderAll();
         updateSyncBadge(true, 'Connecté Supabase');
-        if (!isInitial) showToast('Parcelles actualisées depuis Supabase.', 'success');
+        if (!isInitial) showToast('Parcelles synchronisées avec Supabase.', 'success');
       } catch (err) {
-        console.warn('Erreur lecture Supabase :', err);
-        updateSyncBadge(false, 'Mode local');
+        console.warn('1. Erreur lecture Supabase :', err);
+        updateSyncBadge(false, 'Mode local (Clé ⚙)');
         if (isInitial) {
           loadParcelsLocal();
           renderAll();
         } else {
-          showToast('Impossible de joindre Supabase (mode local actif).', 'warning');
+          showToast('Erreur Supabase : vérifiez votre clé anon (eyJ...) via l\'icône engrenage.', 'warning');
         }
       }
     }
@@ -1448,7 +2853,7 @@
           })
           .subscribe();
       } catch (err) {
-        console.warn('Erreur abonnement Realtime :', err);
+        console.warn('Erreur Realtime :', err);
       }
     }
 
@@ -1464,7 +2869,7 @@
         if (error) throw error;
       } catch (err) {
         console.error('Erreur sauvegarde Supabase :', err);
-        showToast('Sauvegardé en local uniquement (erreur cloud).', 'warning');
+        showToast('Sauvegardé en local uniquement (erreur Supabase).', 'warning');
       }
     }
 
@@ -1480,14 +2885,9 @@
     function loadParcelsLocal() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) {
-          parcels = JSON.parse(raw);
-        } else {
-          parcels = JSON.parse(JSON.stringify(INITIAL_PARCELS));
-          saveParcelsLocal();
-        }
+        parcels = raw ? JSON.parse(raw) : JSON.parse(JSON.stringify(INITIAL_PARCELS));
       } catch (e) {
-        parcels = JSON.parse(JSON.stringify(INITIAL_PARCELS));
+        parcels = [];
       }
     }
 
@@ -1502,21 +2902,24 @@
       const active = getActiveParcels();
       if (active.length === 0) return showToast('Aucun îlot actif à exporter.', 'warning');
 
-      const headers = ['Nom', 'Statut', 'Commune', 'Cadastre', 'Surface (ha)', 'Culture', 'Accès OK', 'Obstacles OK', 'Relief OK', 'Flyby OK', 'Notes'];
-      const rows = active.map(p => [
-        p.name, STATUS_CONFIG[p.status]?.label || p.status, p.commune || '', p.cadastre || '',
-        p.areaHa || 0, p.crop || '',
-        p.checks?.access ? 'Oui' : 'Non', p.checks?.obstacles ? 'Oui' : 'Non',
-        p.checks?.relief ? 'Oui' : 'Non', p.checks?.flyby ? 'Oui' : 'Non',
-        (p.notes || '').replace(/\n/g, ' ')
-      ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(';'));
+      const headers = ['Nom', 'Statut', 'Commune', 'Cadastre', 'Surface (ha)', 'Culture / RPG', 'Accès', 'Obstacle', 'Carte aéro', 'Demandeur', 'Téléphone', 'Email', 'Note'];
+      const rows = active.map(p => {
+        const c = normalizeChecks(p.checks);
+        return [
+          p.name, STATUS_CONFIG[p.status]?.label || p.status, p.commune || '', p.cadastre || '',
+          p.areaHa || 0, p.crop || '',
+          c.access ? 'Oui' : 'Non', c.obstacle ? 'Oui' : 'Non', c.aero ? 'Oui' : 'Non',
+          p.applicant?.name || '', p.applicant?.phone || '', p.applicant?.email || '',
+          (p.notes || '').replace(/\n/g, ' ')
+        ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(';');
+      });
 
-      downloadFile('\uFEFF' + [headers.join(';'), ...rows].join('\n'), `casdar-parcelles-${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv;charset=utf-8;');
+      downloadFile('\uFEFF' + [headers.join(';'), ...rows].join('\n'), `casdar-carbonne-${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv;charset=utf-8;');
       showToast('Export CSV téléchargé.', 'success');
     }
 
     function exportJSON() {
-      downloadFile(JSON.stringify(parcels, null, 2), `casdar-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`, 'application/json');
+      downloadFile(JSON.stringify(parcels, null, 2), `casdar-carbonne-${new Date().toISOString().slice(0, 10)}.json`, 'application/json');
       showToast('Sauvegarde JSON téléchargée.', 'success');
     }
 
@@ -1591,7 +2994,7 @@
       setTimeout(() => {
         el.classList.add('opacity-0');
         setTimeout(() => el.remove(), 300);
-      }, 3000);
+      }, 3400);
     }
 
     function escapeHtml(str) {
@@ -1608,7 +3011,7 @@
     // =========================================================================
     window.onload = function () {
       initMap();
-      applyLockState(true); // Démarre verrouillé (Code PIN 3181)
+      applyLockState(true);
       initSupabaseAndLoad();
     };
   </script>
