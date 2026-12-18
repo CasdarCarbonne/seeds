@@ -1,0 +1,528 @@
+<!-- ... existing code ... -->
+    <!-- Actions globales : Statut Sync, Corbeille, Verrouillage PIN & Mode Présentation -->
+    <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <!-- Badge état de synchronisation -->
+      <div id="syncStatusBadge" class="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-slate-800 border border-slate-700 text-slate-300" title="État de la synchronisation des données">
+        <span id="syncDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+        <span id="syncText">Mode local</span>
+      </div>
+
+      <!-- Bouton Corbeille -->
+      <button id="btnTrash" onclick="openTrashModal()" class="relative px-2.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 transition flex items-center gap-1.5" title="Consulter les îlots supprimés (Corbeille)">
+        <i class="fa-solid fa-trash-can text-slate-300"></i>
+        <span class="hidden lg:inline">Corbeille</span>
+        <span id="trashCountBadge" class="hidden px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-red-600 text-white">0</span>
+      </button>
+
+      <!-- Bouton Verrouillage / Déverrouillage PIN -->
+      <button id="btnLockMode" onclick="toggleLockMode()" class="px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold bg-amber-600 hover:bg-amber-500 border border-amber-500 text-white transition flex items-center gap-2" title="Déverrouiller l'édition avec le Code PIN d'équipe">
+        <i id="lockIcon" class="fa-solid fa-lock text-white"></i>
+        <span id="lockLabel" class="hidden sm:inline">Déverrouiller (PIN)</span>
+      </button>
+
+      <button id="btnPresentationMode" onclick="togglePresentationMode()" class="px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-2 shadow-sm">
+        <i class="fa-solid fa-tv"></i>
+        <span class="hidden sm:inline">Mode Présentation</span>
+      </button>
+    </div>
+  </header>
+<!-- ... existing code ... -->
+  <!-- ==================== MODALE CODE PIN ÉQUIPE ==================== -->
+  <div id="pinModal" class="hidden fixed inset-0 z-[1150] bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-xs w-full p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+          <i class="fa-solid fa-key text-amber-500"></i> Code PIN Équipe
+        </h3>
+        <button onclick="closePinModal()" class="p-1 rounded-lg text-slate-400 hover:text-slate-700">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <p class="text-xs text-slate-600">Saisissez le code PIN du groupe CASDAR pour activer le tracé, la modification et la suppression d'îlots.</p>
+      <form onsubmit="submitPin(event)" class="space-y-3">
+        <input type="password" id="pinInput" inputmode="numeric" maxlength="8" placeholder="••••" required class="w-full text-center tracking-[0.5em] text-lg font-mono font-bold px-3 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        <p id="pinErrorMsg" class="hidden text-xs text-red-600 font-medium text-center">Code PIN incorrect.</p>
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" onclick="closePinModal()" class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition">Annuler</button>
+          <button type="submit" class="px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition">Déverrouiller</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODALE CORBEILLE ==================== -->
+  <div id="trashModal" class="hidden fixed inset-0 z-[1050] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[85vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+          <i class="fa-solid fa-trash-can text-red-500"></i> Corbeille des îlots
+        </h3>
+        <button onclick="closeTrashModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+      <div id="trashListContainer" class="p-4 overflow-y-auto space-y-2.5 flex-1 bg-slate-50/50">
+        <!-- Injecté dynamiquement -->
+      </div>
+      <div class="px-5 py-3 border-t border-slate-200 bg-white flex items-center justify-between text-xs text-slate-500">
+        <span>Les îlots en corbeille restent récupérables.</span>
+        <button onclick="closeTrashModal()" class="px-4 py-2 rounded-xl font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition">Fermer</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== CONTENEUR TOAST ==================== -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-[1200] flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Leaflet 1.9.4 JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <!-- Supabase JS v2 -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <script>
+    // =========================================================================
+    // CONFIGURATION SUPABASE & SÉCURITÉ ÉQUIPE
+    // =========================================================================
+    const SUPABASE_URL = 'https://tbhbchusqkygbrzwjiog.supabase.co';
+    const SUPABASE_ANON_KEY = 'COLLEZ_VOTRE_CLE_ANON_ICI';
+    const TEAM_PIN = '3139'; // Code PIN d'équipe modifiable
+
+    // =========================================================================
+    // DONNÉES INITIALES (VOUS POUVEZ COLLER ICI VOTRE EXPORT JSON POUR FIGER VOS ÎLOTS DANS LE FICHIER HTML)
+    // =========================================================================
+    const INITIAL_PARCELS = [
+// ... existing code ...
+    let parcels = [];
+    let currentTool = 'none'; // 'none' | 'cadastre' | 'polygon'
+    let statusFilter = 'all';
+    let isLocked = true; // Verrouillé par défaut (Lecture seule)
+    let isPresentationMode = false;
+    let presCurrentIndex = 0;
+    let supabaseClient = null;
+    let isCloudConnected = false;
+// ... existing code ...
+    // =========================================================================
+    // MODE PROTÉGÉ (VERROUILLAGE PAR CODE PIN)
+    // =========================================================================
+    function toggleLockMode() {
+      if (isLocked) {
+        // Demander le Code PIN pour déverrouiller
+        document.getElementById('pinInput').value = '';
+        document.getElementById('pinErrorMsg').classList.add('hidden');
+        document.getElementById('pinModal').classList.remove('hidden');
+        setTimeout(() => document.getElementById('pinInput').focus(), 100);
+      } else {
+        // Verrouillage immédiat
+        applyLockState(true);
+        showToast('Mode Protégé activé : lecture seule.', 'warning');
+      }
+    }
+
+    function closePinModal() {
+      document.getElementById('pinModal').classList.add('hidden');
+    }
+
+    function submitPin(e) {
+      e.preventDefault();
+      const val = document.getElementById('pinInput').value.trim();
+      if (val === TEAM_PIN) {
+        closePinModal();
+        applyLockState(false);
+        showToast('Mode Édition déverrouillé !', 'success');
+      } else {
+        document.getElementById('pinErrorMsg').classList.remove('hidden');
+        document.getElementById('pinInput').select();
+      }
+    }
+
+    function applyLockState(locked) {
+      isLocked = locked;
+      if (isLocked) setTool('none');
+
+      const btn = document.getElementById('btnLockMode');
+      const icon = document.getElementById('lockIcon');
+      const label = document.getElementById('lockLabel');
+      const toolbar = document.getElementById('prospectionToolbar');
+      const lockedBanner = document.getElementById('lockedBanner');
+      const importLabel = document.getElementById('btnImportJsonLabel');
+
+      if (isLocked) {
+        btn.classList.remove('bg-slate-800', 'hover:bg-slate-700', 'border-slate-600', 'text-slate-200');
+        btn.classList.add('bg-amber-600', 'hover:bg-amber-500', 'border-amber-500', 'text-white');
+        icon.className = 'fa-solid fa-lock text-white';
+        label.textContent = 'Déverrouiller (PIN)';
+        toolbar.classList.add('hidden');
+        if (!isPresentationMode) lockedBanner.classList.remove('hidden');
+        importLabel.classList.add('opacity-40', 'pointer-events-none');
+      } else {
+        btn.classList.add('bg-slate-800', 'hover:bg-slate-700', 'border-slate-600', 'text-slate-200');
+        btn.classList.remove('bg-amber-600', 'hover:bg-amber-500', 'border-amber-500', 'text-white');
+        icon.className = 'fa-solid fa-lock-open text-emerald-400';
+        label.textContent = 'Verrouiller';
+        if (!isPresentationMode) toolbar.classList.remove('hidden');
+        lockedBanner.classList.add('hidden');
+        importLabel.classList.remove('opacity-40', 'pointer-events-none');
+      }
+      renderMapParcels();
+      renderParcelList();
+    }
+// ... existing code ...
+      parcels.unshift(newParcel);
+      saveParcels();
+      syncParcelToCloud(newParcel);
+      renderAll();
+      map.closePopup();
+// ... existing code ...
+      parcels.unshift(newParcel);
+      saveParcels();
+      syncParcelToCloud(newParcel);
+      setTool('none');
+      renderAll();
+// ... existing code ...
+    // =========================================================================
+    // RENDU CARTE, LISTE & POPUPS (FILTRAGE DES ÎLOTS EN CORBEILLE)
+    // =========================================================================
+    function getActiveParcels() {
+      return parcels.filter(p => !p.deleted);
+    }
+
+    function getDeletedParcels() {
+      return parcels.filter(p => !!p.deleted);
+    }
+
+    function renderAll() {
+      renderMapParcels();
+      renderParcelList();
+      updateStats();
+      updatePresentationSelect();
+      updateTrashBadge();
+    }
+
+    function renderMapParcels() {
+      parcelsLayerGroup.clearLayers();
+      getActiveParcels().forEach(p => {
+        if (statusFilter !== 'all' && p.status !== statusFilter) return;
+// ... existing code ...
+    function renderParcelList() {
+      const container = document.getElementById('parcelListContainer');
+      const activeParcels = getActiveParcels();
+      const filtered = activeParcels.filter(p => statusFilter === 'all' || p.status === statusFilter);
+      document.getElementById('parcelCountBadge').textContent = activeParcels.length;
+// ... existing code ...
+    function updateStats() {
+      const activeParcels = getActiveParcels();
+      const valides = activeParcels.filter(p => p.status === 'valide');
+      const aVerifier = activeParcels.filter(p => p.status === 'a_verifier');
+      const ecartees = activeParcels.filter(p => p.status === 'ecartee');
+      const haValides = valides.reduce((s, p) => s + (parseFloat(p.areaHa) || 0), 0);
+// ... existing code ...
+      saveParcels();
+      syncParcelToCloud(parcels[idx]);
+      renderAll();
+      closeParcelModal();
+      showToast('Fiche mise à jour.', 'success');
+    }
+
+    function deleteCurrentParcel() {
+      if (isLocked) return;
+      const id = document.getElementById('editParcelId').value;
+      const idx = parcels.findIndex(p => p.id === id);
+      if (idx === -1) return;
+
+      openConfirmModal('Déplacer dans la corbeille ?', 'Cet îlot sera masqué de la carte mais restera récupérable depuis la Corbeille.', () => {
+        parcels[idx].deleted = true;
+        saveParcels();
+        syncParcelToCloud(parcels[idx]);
+        renderAll();
+        closeParcelModal();
+        showToast('Îlot déplacé dans la corbeille.', 'info');
+      });
+    }
+
+    // =========================================================================
+    // GESTION DE LA CORBEILLE (RESTAURATION & SUPPRESSION DÉFINITIVE)
+    // =========================================================================
+    function updateTrashBadge() {
+      const count = getDeletedParcels().length;
+      const badge = document.getElementById('trashCountBadge');
+      badge.textContent = count;
+      badge.classList.toggle('hidden', count === 0);
+    }
+
+    function openTrashModal() {
+      renderTrashList();
+      document.getElementById('trashModal').classList.remove('hidden');
+    }
+
+    function closeTrashModal() {
+      document.getElementById('trashModal').classList.add('hidden');
+    }
+
+    function renderTrashList() {
+      const container = document.getElementById('trashListContainer');
+      const deleted = getDeletedParcels();
+
+      if (deleted.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-10 text-slate-400 text-xs space-y-2">
+            <i class="fa-regular fa-trash-can text-2xl block"></i>
+            <p>La corbeille est vide.</p>
+          </div>`;
+        return;
+      }
+
+      container.innerHTML = deleted.map(p => {
+        const cfg = STATUS_CONFIG[p.status] || STATUS_CONFIG.a_verifier;
+        return `
+          <div class="bg-white p-3 rounded-xl border border-slate-200 flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <h4 class="text-xs font-bold text-slate-800 truncate">${escapeHtml(p.name)}</h4>
+                <span class="px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${cfg.badgeBg}">${cfg.label}</span>
+              </div>
+              <p class="text-[11px] text-slate-500 mt-0.5">${p.areaHa ? p.areaHa + ' ha' : '-'} ${p.cadastre ? '· ' + escapeHtml(p.cadastre) : ''}</p>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              ${isLocked ? `
+                <span class="text-[10px] text-slate-400 italic">Déverrouillez (PIN)</span>
+              ` : `
+                <button onclick="restoreParcel('${p.id}')" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold transition flex items-center gap-1" title="Restaurer sur la carte">
+                  <i class="fa-solid fa-rotate-left"></i> Restaurer
+                </button>
+                <button onclick="hardDeleteParcel('${p.id}')" class="px-2 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-xs font-semibold transition" title="Supprimer définitivement">
+                  <i class="fa-solid fa-xmark"></i>
+                </button>
+              `}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function restoreParcel(id) {
+      if (isLocked) return;
+      const idx = parcels.findIndex(p => p.id === id);
+      if (idx === -1) return;
+      parcels[idx].deleted = false;
+      saveParcels();
+      syncParcelToCloud(parcels[idx]);
+      renderAll();
+      renderTrashList();
+      showToast('Îlot restauré sur la carte.', 'success');
+    }
+
+    function hardDeleteParcel(id) {
+      if (isLocked) return;
+      openConfirmModal('Supprimer définitivement ?', 'Cette action est irréversible : l\'îlot sera effacé de la base de données.', async () => {
+        parcels = parcels.filter(p => p.id !== id);
+        saveParcels();
+        await hardDeleteParcelFromCloud(id);
+        renderAll();
+        renderTrashList();
+        showToast('Îlot supprimé définitivement.', 'info');
+      });
+    }
+// ... existing code ...
+    function updatePresentationSelect() {
+      const sel = document.getElementById('presParcelSelect');
+      const activeParcels = getActiveParcels();
+      if (activeParcels.length === 0) {
+        sel.innerHTML = '<option value="">Aucun îlot</option>';
+        return;
+      }
+      sel.innerHTML = activeParcels.map((p, i) => {
+        const lbl = STATUS_CONFIG[p.status]?.label || p.status;
+        return `<option value="${p.id}">${i + 1}. [${lbl}] ${escapeHtml(p.name)} (${p.areaHa} ha)</option>`;
+      }).join('');
+    }
+
+    function presSelectParcel(id) {
+      if (!id) return;
+      presCurrentIndex = getActiveParcels().findIndex(p => p.id === id);
+      focusParcel(id);
+    }
+
+    function presNavigate(dir) {
+      const activeParcels = getActiveParcels();
+      if (activeParcels.length === 0) return;
+      presCurrentIndex = (presCurrentIndex + dir + activeParcels.length) % activeParcels.length;
+      const target = activeParcels[presCurrentIndex];
+      document.getElementById('presParcelSelect').value = target.id;
+      focusParcel(target.id);
+    }
+
+    // =========================================================================
+    // SYNCHRONISATION SUPABASE (TEMPS RÉEL) & SAUVEGARDE LOCALE
+    // =========================================================================
+    function updateSyncBadge(connected, label) {
+      isCloudConnected = connected;
+      const dot = document.getElementById('syncDot');
+      const text = document.getElementById('syncText');
+      if (connected) {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+        text.textContent = label || 'Connecté Supabase • Temps réel';
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+        text.textContent = label || 'Mode local';
+      }
+    }
+
+    async function initSupabaseAndLoad() {
+      const hasValidKey = SUPABASE_ANON_KEY && SUPABASE_ANON_KEY !== 'COLLEZ_VOTRE_CLE_ANON_ICI' && typeof window.supabase !== 'undefined';
+
+      if (!hasValidKey) {
+        updateSyncBadge(false, 'Mode local');
+        loadParcelsLocal();
+        renderAll();
+        return;
+      }
+
+      try {
+        supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+        const { data, error } = await supabaseClient.from('parcelles').select('*').order('updated_at', { ascending: false });
+
+        if (error) throw error;
+
+        if (data && data.length > 0) {
+          parcels = data.map(row => ({
+            ...row.data,
+            id: row.id,
+            deleted: !!row.deleted
+          }));
+        } else {
+          // Base vide : on charge les exemples localement sans écraser tant qu'on n'édite pas
+          parcels = JSON.parse(JSON.stringify(INITIAL_PARCELS));
+        }
+
+        saveParcels();
+        renderAll();
+        updateSyncBadge(true, 'Connecté Supabase • Temps réel');
+        subscribeRealtime();
+      } catch (err) {
+        console.error('Erreur Supabase :', err);
+        updateSyncBadge(false, 'Mode local (hors-ligne)');
+        loadParcelsLocal();
+        renderAll();
+        showToast('Connexion Supabase impossible : passage en mode local.', 'warning');
+      }
+    }
+
+    function subscribeRealtime() {
+      if (!supabaseClient) return;
+      supabaseClient
+        .channel('parcelles-realtime')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'parcelles' }, payload => {
+          if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
+            const row = payload.new;
+            const updatedParcel = { ...row.data, id: row.id, deleted: !!row.deleted };
+            const idx = parcels.findIndex(p => p.id === row.id);
+            if (idx >= 0) parcels[idx] = updatedParcel;
+            else parcels.unshift(updatedParcel);
+          } else if (payload.eventType === 'DELETE') {
+            parcels = parcels.filter(p => p.id !== payload.old.id);
+          }
+          saveParcels();
+          renderAll();
+          if (!document.getElementById('trashModal').classList.contains('hidden')) {
+            renderTrashList();
+          }
+        })
+        .subscribe();
+    }
+
+    async function syncParcelToCloud(parcel) {
+      if (!supabaseClient || !isCloudConnected) return;
+      try {
+        const { error } = await supabaseClient.from('parcelles').upsert({
+          id: parcel.id,
+          data: parcel,
+          deleted: !!parcel.deleted,
+          updated_at: new Date().toISOString()
+        });
+        if (error) throw error;
+      } catch (err) {
+        console.error('Erreur sync Supabase :', err);
+        showToast('Erreur de sauvegarde cloud.', 'error');
+      }
+    }
+
+    async function hardDeleteParcelFromCloud(id) {
+      if (!supabaseClient || !isCloudConnected) return;
+      try {
+        const { error } = await supabaseClient.from('parcelles').delete().eq('id', id);
+        if (error) throw error;
+      } catch (err) {
+        console.error('Erreur suppression cloud :', err);
+      }
+    }
+
+    function loadParcelsLocal() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          parcels = JSON.parse(raw);
+        } else {
+          parcels = JSON.parse(JSON.stringify(INITIAL_PARCELS));
+          saveParcels();
+        }
+      } catch (e) {
+        parcels = JSON.parse(JSON.stringify(INITIAL_PARCELS));
+      }
+    }
+
+    function saveParcels() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(parcels)); } catch (e) {}
+    }
+
+    function exportCSV() {
+      const activeParcels = getActiveParcels();
+      if (activeParcels.length === 0) return showToast('Aucun îlot actif à exporter.', 'warning');
+      const headers = ['Nom', 'Statut', 'Surface (ha)', 'Cadastre', 'Culture', 'Accès OK', 'Obstacles OK', 'Flyby OK', 'Relief OK', 'Contact Exploitant', 'Notes'];
+      const rows = activeParcels.map(p => [
+        p.name, STATUS_CONFIG[p.status]?.label || p.status, p.areaHa, p.cadastre, p.crop,
+        p.checks?.access ? 'Oui' : 'Non', p.checks?.obstacles ? 'Oui' : 'Non',
+        p.checks?.flyby ? 'Oui' : 'Non', p.checks?.relief ? 'Oui' : 'Non',
+        p.checks?.farmer ? 'Oui' : 'Non', (p.notes || '').replace(/\n/g, ' ')
+      ].map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';'));
+
+      downloadFile('\uFEFF' + [headers.join(';'), ...rows].join('\n'), `prospection-casdar-drone-${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv;charset=utf-8;');
+      showToast('Export CSV téléchargé.', 'success');
+    }
+
+    function exportJSON() {
+      downloadFile(JSON.stringify(parcels, null, 2), `sauvegarde-casdar-drone-${new Date().toISOString().slice(0, 10)}.json`, 'application/json');
+      showToast('Sauvegarde JSON téléchargée.', 'success');
+    }
+
+    function importJSON(event) {
+      if (isLocked) return;
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async e => {
+        try {
+          const imported = JSON.parse(e.target.result);
+          if (!Array.isArray(imported)) throw new Error('Format invalide');
+          parcels = imported;
+          saveParcels();
+          if (isCloudConnected) {
+            for (const p of parcels) await syncParcelToCloud(p);
+          }
+          renderAll();
+          showToast(`${parcels.length} îlot(s) importé(s).`, 'success');
+        } catch (err) {
+          showToast('Fichier JSON invalide.', 'error');
+        }
+        event.target.value = '';
+      };
+      reader.readAsText(file);
+    }
+// ... existing code ...
+    window.onload = function () {
+      initMap();
+      applyLockState(true); // Démarre verrouillé (Lecture seule)
+      initSupabaseAndLoad();
+    };
+  </script>
+</body>
+</html>
