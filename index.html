@@ -1184,15 +1184,24 @@
 
           <div class="grid grid-cols-2 gap-2.5">
             <div>
-              <label for="auth-telephone" class="block font-bold text-slate-700 mb-1">Téléphone</label>
+              <label for="auth-telephone" class="block font-bold text-slate-700 mb-1">Téléphone <span class="text-rose-600">*</span></label>
               <input id="auth-telephone" type="tel" autocomplete="tel" placeholder="06 12 34 56 78"
                 class="w-full px-3 py-2 rounded-lg border border-slate-300 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 outline-none" />
             </div>
-            <div>
-              <label for="auth-exploitation" class="block font-bold text-slate-700 mb-1">Exploitation</label>
-              <input id="auth-exploitation" type="text" autocomplete="organization" placeholder="EARL / GAEC…"
+            <div class="relative">
+              <label for="auth-commune" class="block font-bold text-slate-700 mb-1">Commune <span class="text-rose-600">*</span></label>
+              <input id="auth-commune" type="text" autocomplete="off" placeholder="Carbonne ou 31390"
                 class="w-full px-3 py-2 rounded-lg border border-slate-300 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 outline-none" />
+              <input id="auth-commune-insee" type="hidden" value="" />
+              <ul id="auth-commune-suggestions"
+                class="hidden absolute left-0 right-0 top-full mt-1 z-40 rounded-lg border border-slate-200 bg-white divide-y divide-slate-100 max-h-40 overflow-y-auto shadow-lg text-xs"></ul>
             </div>
+          </div>
+
+          <div>
+            <label for="auth-exploitation" class="block font-bold text-slate-700 mb-1">Exploitation</label>
+            <input id="auth-exploitation" type="text" autocomplete="organization" placeholder="EARL / GAEC… (facultatif)"
+              class="w-full px-3 py-2 rounded-lg border border-slate-300 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 outline-none" />
           </div>
         </div>
 
@@ -2539,9 +2548,14 @@
    adhPane.classList.remove('pane-click-through');
  }
 
+    let adminAllParcelsLoaded = false;
+    let lastAutoZoomedUserId = null;
+
     function scheduleBboxReload(delayMs = 280) {
+      if (isAdmin() && adminAllParcelsLoaded) return;
       if (bboxReloadTimer) clearTimeout(bboxReloadTimer);
       bboxReloadTimer = setTimeout(() => {
+        if (isAdmin() && adminAllParcelsLoaded) return;
         if (typeof loadParcelsInViewport === 'function') {
           loadParcelsInViewport();
         }
@@ -3025,6 +3039,47 @@
       }
     }
 
+   async function zoomToAdherentCommune() {
+      if (!map || !isAdherent()) return false;
+      if (parseUrlGpsParams()) return false;
+
+      const insee = (currentProfil?.commune_insee || '').trim();
+      const nom = (currentProfil?.commune || '').trim();
+      if (!insee && !nom) return false;
+
+      try {
+        let targetInsee = insee;
+        if (!targetInsee && nom) {
+          const resolved = await resolveCommuneInsee(nom, '');
+          if (resolved && resolved.code) targetInsee = resolved.code;
+        }
+        if (!targetInsee) return false;
+
+        const resp = await fetch(`https://geo.api.gouv.fr/communes/${encodeURIComponent(targetInsee)}?fields=nom,code,contour,centre`);
+        if (!resp.ok) return false;
+        const communeData = await resp.json();
+
+        if (communeData && communeData.contour) {
+          const rawBounds = L.geoJSON(communeData.contour).getBounds();
+          if (rawBounds.isValid()) {
+            if (bboxReloadTimer) clearTimeout(bboxReloadTimer);
+            // Cadrage sur le contour communal avec 20 % de recul (zoom arrière de 20 %)
+            map.fitBounds(rawBounds.pad(0.20), { animate: true });
+            return true;
+          }
+        }
+        if (communeData?.centre?.coordinates?.length >= 2) {
+          const [lng, lat] = communeData.centre.coordinates;
+          if (bboxReloadTimer) clearTimeout(bboxReloadTimer);
+          map.setView([lat, lng], 13);
+          return true;
+        }
+      } catch (err) {
+        console.warn('Cadrage automatique sur la commune adhérent ignoré :', err);
+      }
+      return false;
+    }
+
     async function handleSessionChange(event, session) {
       const nextUser = session && session.user ? session.user : null;
       const prevUserId = currentUser ? currentUser.id : null;
@@ -3034,6 +3089,8 @@
 
       if (!currentUser) {
         currentProfil = null;
+        adminAllParcelsLoaded = false;
+        lastAutoZoomedUserId = null;
         if (currentTool) setAdminTool(null);
         applyRoleUI();
         if (prevUserId !== null) {
@@ -3043,18 +3100,31 @@
         return;
       }
 
-      // Chargement ou création automatique du profil via RPC get_or_create_my_profil()
+      if (prevUserId !== nextUserId) {
+        adminAllParcelsLoaded = false;
+      }
+
       await loadOrCreateMyProfil();
       applyRoleUI();
 
-      // Si l'utilisateur revient d'un lien e-mail de réinitialisation de mot de passe
       if (event === 'PASSWORD_RECOVERY') {
         promptNewPasswordAfterRecovery();
       }
 
       if (prevUserId !== nextUserId || event === 'SIGNED_IN' || event === 'INITIAL_SESSION') {
-        scheduleBboxReload(60);
-        if (typeof loadGlobalSurfaces === 'function') loadGlobalSurfaces();
+        if (isAdmin()) {
+          if (typeof fetchParcelsFromCloud === 'function') {
+            await fetchParcelsFromCloud(true);
+          }
+        } else if (isAdherent()) {
+          let moved = false;
+          if (lastAutoZoomedUserId !== currentUser.id) {
+            lastAutoZoomedUserId = currentUser.id;
+            moved = await zoomToAdherentCommune();
+          }
+          scheduleBboxReload(moved ? 120 : 60);
+          if (typeof loadGlobalSurfaces === 'function') loadGlobalSurfaces();
+        }
       }
     }
 
@@ -3064,13 +3134,15 @@
         return null;
       }
 
+      const meta = currentUser.user_metadata || {};
+      let profilRow = null;
+
       try {
         const { data, error } = await supabaseClient.rpc('get_or_create_my_profil');
         if (error) throw error;
-        const profilRow = Array.isArray(data) ? data[0] : data;
-        if (profilRow && profilRow.user_id) {
-          currentProfil = profilRow;
-          return currentProfil;
+        const candidate = Array.isArray(data) ? data[0] : data;
+        if (candidate && candidate.user_id) {
+          profilRow = candidate;
         }
       } catch (rpcErr) {
         console.warn('Repli lecture directe profils après erreur RPC :', rpcErr);
@@ -3081,16 +3153,14 @@
             .eq('user_id', currentUser.id)
             .maybeSingle();
           if (fallbackRow) {
-            currentProfil = fallbackRow;
-            return currentProfil;
+            profilRow = fallbackRow;
           }
         } catch (_) {
-          // Ignoré : repli métadonnées ci-dessous
+          // Repli métadonnées ci-dessous
         }
       }
 
-      const meta = currentUser.user_metadata || {};
-      currentProfil = {
+      const resolvedProfil = profilRow || {
         user_id: currentUser.id,
         email: currentUser.email || '',
         prenom: meta.prenom || '',
@@ -3099,6 +3169,31 @@
         exploitation: meta.exploitation || '',
         role: 'adherent'
       };
+
+      resolvedProfil.telephone = resolvedProfil.telephone || meta.telephone || '';
+      resolvedProfil.commune = resolvedProfil.commune || meta.commune || '';
+      resolvedProfil.commune_insee = resolvedProfil.commune_insee || meta.commune_insee || '';
+
+      // Synchronise automatiquement la table public.profils si les colonnes y sont présentes
+      if (profilRow && currentUser.id) {
+        const patch = {};
+        if ('telephone' in profilRow && !profilRow.telephone && meta.telephone) {
+          patch.telephone = meta.telephone;
+        }
+        if ('commune' in profilRow && !profilRow.commune && meta.commune) {
+          patch.commune = meta.commune;
+        }
+        if ('commune_insee' in profilRow && !profilRow.commune_insee && meta.commune_insee) {
+          patch.commune_insee = meta.commune_insee;
+        }
+        if (Object.keys(patch).length > 0) {
+          try {
+            await supabaseClient.from('profils').update(patch).eq('user_id', currentUser.id);
+          } catch (_) { /* ignore */ }
+        }
+      }
+
+      currentProfil = resolvedProfil;
       return currentProfil;
     }
 
@@ -3359,11 +3454,17 @@
       const passwordInput = document.getElementById('auth-password');
       const prenomInput = document.getElementById('auth-prenom');
       const nomInput = document.getElementById('auth-nom');
+      const telInput = document.getElementById('auth-telephone');
+      const communeInput = document.getElementById('auth-commune');
+      const communeSuggestions = document.getElementById('auth-commune-suggestions');
       const submitLabel = document.getElementById('btn-auth-submit-label');
 
       if (signupFields) signupFields.classList.toggle('hidden', authModalTab !== 'signup');
       if (prenomInput) prenomInput.required = authModalTab === 'signup';
       if (nomInput) nomInput.required = authModalTab === 'signup';
+      if (telInput) telInput.required = authModalTab === 'signup';
+      if (communeInput) communeInput.required = authModalTab === 'signup';
+      if (communeSuggestions) communeSuggestions.classList.add('hidden');
 
       if (passwordGroup) passwordGroup.classList.toggle('hidden', authModalTab === 'reset');
       if (passwordInput) {
@@ -3393,6 +3494,8 @@
       const nom = (document.getElementById('auth-nom')?.value || '').trim();
       const telephone = (document.getElementById('auth-telephone')?.value || '').trim();
       const exploitation = (document.getElementById('auth-exploitation')?.value || '').trim();
+      const communeRaw = (document.getElementById('auth-commune')?.value || '').trim();
+      const communeInseeHidden = (document.getElementById('auth-commune-insee')?.value || '').trim();
 
       if (!email) {
         setAuthFeedback('Veuillez saisir votre adresse e-mail.', 'error');
@@ -3440,9 +3543,31 @@
             setAuthFeedback('Veuillez renseigner votre Prénom et votre Nom.', 'error');
             return;
           }
+          if (telephone.replace(/\D/g, '').length < 10) {
+            setAuthFeedback('Veuillez renseigner un numéro de téléphone valide (10 chiffres minimum).', 'error');
+            return;
+          }
+          if (!communeRaw) {
+            setAuthFeedback('Veuillez renseigner votre commune principale.', 'error');
+            return;
+          }
           if (password.length < 6) {
             setAuthFeedback('Le mot de passe doit contenir au moins 6 caractères.', 'error');
             return;
+          }
+
+          let communeNom = communeRaw;
+          let communeInsee = communeInseeHidden;
+          try {
+            const resolved = await resolveCommuneInsee(communeRaw, communeInseeHidden);
+            if (!resolved || !resolved.code) {
+              setAuthFeedback('Commune introuvable. Tapez son nom ou code postal (ex : Carbonne ou 31390) et choisissez dans la liste.', 'error');
+              return;
+            }
+            communeNom = String(resolved.nom || communeRaw).replace(/\s*\([^)]*\)\s*$/, '').trim();
+            communeInsee = resolved.code;
+          } catch (_) {
+            // Si l'API geo.api.gouv.fr est indisponible, on conserve la saisie texte
           }
 
           const { data, error } = await supabaseClient.auth.signUp({
@@ -3454,7 +3579,9 @@
                 prenom,
                 nom,
                 telephone,
-                exploitation
+                exploitation,
+                commune: communeNom,
+                commune_insee: communeInsee
               },
               ...(captchaToken ? { captchaToken } : {})
             }
@@ -3500,6 +3627,8 @@
       if (!supabaseClient) {
         currentUser = null;
         currentProfil = null;
+        adminAllParcelsLoaded = false;
+        lastAutoZoomedUserId = null;
         applyRoleUI();
         return;
       }
@@ -3510,6 +3639,8 @@
       }
       currentUser = null;
       currentProfil = null;
+      adminAllParcelsLoaded = false;
+      lastAutoZoomedUserId = null;
       adherentSelectedCadastre = [];
       adminSelectedCadastre = [];
       if (selectionLayerGroup) selectionLayerGroup.clearLayers();
@@ -3530,6 +3661,51 @@
       if (btnEq) btnEq.addEventListener('click', () => openAuthModal('equipe', 'login'));
       if (btnLogout) btnLogout.addEventListener('click', handleLogout);
       if (formAuth) formAuth.addEventListener('submit', handleAuthSubmit);
+
+      // Autocomplétion de la commune dans le formulaire "Créer un compte"
+      const authCommuneInput = document.getElementById('auth-commune');
+      const authCommuneInsee = document.getElementById('auth-commune-insee');
+      const authCommuneSuggestions = document.getElementById('auth-commune-suggestions');
+      let authCommuneTimer = null;
+
+      if (authCommuneInput) {
+        authCommuneInput.addEventListener('input', () => {
+          if (authCommuneInsee) authCommuneInsee.value = '';
+          const val = authCommuneInput.value.trim();
+          if (authCommuneTimer) clearTimeout(authCommuneTimer);
+
+          if (val.length < 2) {
+            if (authCommuneSuggestions) authCommuneSuggestions.classList.add('hidden');
+            return;
+          }
+
+          authCommuneTimer = setTimeout(async () => {
+            const communes = await searchCommunesGeoApi(val);
+            if (!authCommuneSuggestions) return;
+            if (communes.length === 0) {
+              authCommuneSuggestions.classList.add('hidden');
+              return;
+            }
+            authCommuneSuggestions.innerHTML = '';
+            communes.forEach((c) => {
+              const cp = Array.isArray(c.codesPostaux) && c.codesPostaux.length > 0 ? c.codesPostaux[0] : '';
+              const li = document.createElement('li');
+              li.className = 'px-2.5 py-1.5 hover:bg-rose-50 cursor-pointer flex items-center justify-between gap-2';
+              li.innerHTML = `
+                <span class="font-semibold text-slate-800 truncate">${escapeHtml(c.nom)}</span>
+                <span class="text-[10px] font-mono text-slate-500 shrink-0">${escapeHtml(cp)} · ${escapeHtml(c.code)}</span>
+              `;
+              li.addEventListener('click', () => {
+                authCommuneInput.value = c.nom;
+                if (authCommuneInsee) authCommuneInsee.value = c.code;
+                authCommuneSuggestions.classList.add('hidden');
+              });
+              authCommuneSuggestions.appendChild(li);
+            });
+            authCommuneSuggestions.classList.remove('hidden');
+          }, 240);
+        });
+      }
 
       ['tab-auth-login', 'tab-auth-signup', 'tab-auth-reset'].forEach((id) => {
         const tabBtn = document.getElementById(id);
@@ -6391,97 +6567,153 @@
       }
     }
 
-    async function fetchParcelsFromCloud() {
+    let pendingForceParcelsReload = false;
+
+    async function fetchAllRowsPaginated(tableName, selectCols, orderCol) {
+      const PAGE_SIZE = 1000;
+      let allRows = [];
+      let from = 0;
+
+      while (true) {
+        const { data, error } = await supabaseClient
+          .from(tableName)
+          .select(selectCols)
+          .order(orderCol, { ascending: true })
+          .range(from, from + PAGE_SIZE - 1);
+
+        if (error) throw error;
+        const batch = Array.isArray(data) ? data : [];
+        allRows = allRows.concat(batch);
+
+        if (batch.length < PAGE_SIZE) break;
+        from += PAGE_SIZE;
+      }
+      return allRows;
+    }
+
+    async function fetchParcelsFromCloud(forceReload = true) {
       if (!supabaseClient || !map) {
         renderParcelsOnMapAndList();
         return;
       }
-      if (isFetchingParcels) return;
+
+      if (!forceReload && isAdmin() && adminAllParcelsLoaded) {
+        return;
+      }
+
+      if (isFetchingParcels) {
+        if (forceReload) pendingForceParcelsReload = true;
+        return;
+      }
       isFetchingParcels = true;
 
       const refreshIcon = document.getElementById('icon-refresh-data');
       if (refreshIcon) refreshIcon.classList.add('fa-spin');
 
       try {
-        const paddedBounds = map.getBounds().pad(0.15);
-        const bboxArgs = {
-          min_lat: Math.max(-90, paddedBounds.getSouth()),
-          min_lng: Math.max(-180, paddedBounds.getWest()),
-          max_lat: Math.min(90, paddedBounds.getNorth()),
-          max_lng: Math.min(180, paddedBounds.getEast())
-        };
-
         let loadedParcels = [];
-        let usedFallbackSelect = false;
 
-        // 1. Appel prioritaire RPC PostGIS get_parcelles_in_bbox + get_global_surfaces en parallèle
-        const [bboxRes] = await Promise.all([
-          supabaseClient.rpc('get_parcelles_in_bbox', bboxArgs),
-          loadGlobalSurfaces()
-        ]);
+        if (isAdmin()) {
+          // MODE ADMIN : Chargement complet du couloir SANS BBOX (par tranches de 1 000 lignes)
+          const [tableRows, contactRows] = await Promise.all([
+            fetchAllRowsPaginated('parcelles', 'id, user_id, status, family, deleted, updated_at, data', 'id'),
+            fetchAllRowsPaginated('adhesions_contacts', '*', 'parcelle_id').catch((e) => {
+              console.warn('Lecture adhesions_contacts ignorée :', e);
+              return [];
+            })
+          ]);
 
-        if (bboxRes.error) {
-          console.warn('RPC get_parcelles_in_bbox indisponible, repli sur .from("parcelles").select("*") :', bboxRes.error);
-          usedFallbackSelect = true;
-
-          const { data: tableRows, error: tableErr } = await supabaseClient
-            .from('parcelles')
-            .select('*');
-
-          if (tableErr) throw tableErr;
-
-          // En mode repli et si connecté, charger les contacts autorisés par RLS
           const contactsMap = new Map();
-          if (currentUser) {
-            const { data: contactRows } = await supabaseClient
-              .from('adhesions_contacts')
-              .select('*');
-            if (Array.isArray(contactRows)) {
-              contactRows.forEach((c) => contactsMap.set(c.parcelle_id, c));
-            }
-          }
+          contactRows.forEach((c) => {
+            if (c && c.parcelle_id) contactsMap.set(c.parcelle_id, c);
+          });
 
-          loadedParcels = (tableRows || [])
+          loadedParcels = tableRows
             .map((r) => normalizeCloudParcelRow(r, contactsMap))
             .filter(Boolean);
 
+          adminAllParcelsLoaded = true;
           computeFallbackGlobalSurfaces(loadedParcels);
         } else {
-          loadedParcels = (bboxRes.data || [])
-            .map((r) => normalizeCloudParcelRow(r, null))
-            .filter(Boolean);
-        }
+          // MODE ADHÉRENT & VISITEUR : BBOX conservée avec marge (padding) de 20 %
+          adminAllParcelsLoaded = false;
+          const paddedBounds = map.getBounds().pad(0.20);
+          const bboxArgs = {
+            min_lat: Math.max(-90, paddedBounds.getSouth()),
+            min_lng: Math.max(-180, paddedBounds.getWest()),
+            max_lat: Math.min(90, paddedBounds.getNorth()),
+            max_lng: Math.min(180, paddedBounds.getEast())
+          };
 
-        // 2. Si l'utilisateur consulte la Corbeille, charger également les lignes deleted = true autorisées par RLS
-        if (uiState.showTrash && !usedFallbackSelect && currentUser) {
-          const { data: trashRows } = await supabaseClient
-            .from('parcelles')
-            .select('*')
-            .eq('deleted', true);
+          let usedFallbackSelect = false;
 
-          if (Array.isArray(trashRows) && trashRows.length > 0) {
+          const [bboxRes] = await Promise.all([
+            supabaseClient.rpc('get_parcelles_in_bbox', bboxArgs),
+            loadGlobalSurfaces()
+          ]);
+
+          if (bboxRes.error) {
+            console.warn('RPC get_parcelles_in_bbox indisponible, repli sur .from("parcelles") :', bboxRes.error);
+            usedFallbackSelect = true;
+
+            const { data: tableRows, error: tableErr } = await supabaseClient
+              .from('parcelles')
+              .select('id, user_id, status, family, deleted, updated_at, data');
+
+            if (tableErr) throw tableErr;
+
             const contactsMap = new Map();
-            const { data: contactRows } = await supabaseClient
-              .from('adhesions_contacts')
-              .select('*')
-              .in('parcelle_id', trashRows.map((t) => t.id));
-            if (Array.isArray(contactRows)) {
-              contactRows.forEach((c) => contactsMap.set(c.parcelle_id, c));
+            if (currentUser) {
+              const { data: contactRows } = await supabaseClient
+                .from('adhesions_contacts')
+                .select('*');
+              if (Array.isArray(contactRows)) {
+                contactRows.forEach((c) => contactsMap.set(c.parcelle_id, c));
+              }
             }
-            const normalizedTrash = trashRows
+
+            loadedParcels = (tableRows || [])
               .map((r) => normalizeCloudParcelRow(r, contactsMap))
               .filter(Boolean);
 
-            const seenIds = new Set(loadedParcels.map((p) => p.id));
-            normalizedTrash.forEach((tp) => {
-              if (!seenIds.has(tp.id)) loadedParcels.push(tp);
-            });
+            computeFallbackGlobalSurfaces(loadedParcels);
+          } else {
+            loadedParcels = (bboxRes.data || [])
+              .map((r) => normalizeCloudParcelRow(r, null))
+              .filter(Boolean);
+          }
+
+          if (uiState.showTrash && !usedFallbackSelect && currentUser) {
+            const { data: trashRows } = await supabaseClient
+              .from('parcelles')
+              .select('id, user_id, status, family, deleted, updated_at, data')
+              .eq('deleted', true);
+
+            if (Array.isArray(trashRows) && trashRows.length > 0) {
+              const contactsMap = new Map();
+              const { data: contactRows } = await supabaseClient
+                .from('adhesions_contacts')
+                .select('*')
+                .in('parcelle_id', trashRows.map((t) => t.id));
+              if (Array.isArray(contactRows)) {
+                contactRows.forEach((c) => contactsMap.set(c.parcelle_id, c));
+              }
+              const normalizedTrash = trashRows
+                .map((r) => normalizeCloudParcelRow(r, contactsMap))
+                .filter(Boolean);
+
+              const seenIds = new Set(loadedParcels.map((p) => p.id));
+              normalizedTrash.forEach((tp) => {
+                if (!seenIds.has(tp.id)) loadedParcels.push(tp);
+              });
+            }
           }
         }
 
         parcels = loadedParcels;
         parcelsById = new Map(parcels.map((p) => [p.id, p]));
-        setSupabaseBadgeState('ok', 'Supabase synchronisé');
+        const activeCount = parcels.filter((p) => !p.deleted).length;
+        setSupabaseBadgeState('ok', isAdmin() ? `Couloir chargé (${activeCount})` : 'Supabase synchronisé');
         renderParcelsOnMapAndList();
       } catch (err) {
         console.error('Erreur chargement parcelles Supabase :', err);
@@ -6489,12 +6721,16 @@
       } finally {
         isFetchingParcels = false;
         if (refreshIcon) refreshIcon.classList.remove('fa-spin');
+        if (pendingForceParcelsReload) {
+          pendingForceParcelsReload = false;
+          fetchParcelsFromCloud(true);
+        }
       }
     }
 
-    // Alias appelé par scheduleBboxReload() dans la Partie 2
     async function loadParcelsInViewport() {
-      await fetchParcelsFromCloud();
+      if (isAdmin() && adminAllParcelsLoaded) return;
+      await fetchParcelsFromCloud(false);
     }
 
     async function syncParcelToCloud(parcel, contactInfo = null) {
