@@ -140,9 +140,14 @@
       font-family: 'Inter', system-ui, sans-serif;
     }
     .leaflet-interactive.cursor-crosshair-force {
-      cursor: crosshair !important;
-    }
-
+   cursor: crosshair !important;
+ }
+ .pane-click-through,
+ .pane-click-through svg,
+ .pane-click-through path,
+ .pane-click-through .leaflet-interactive {
+   pointer-events: none !important;
+ }
     /* Étiquettes permanentes ou au survol sur les îlots */
     .ilot-map-tooltip {
       background: rgba(15, 23, 42, 0.86);
@@ -2501,35 +2506,38 @@
     }
 
     function syncInteractivePanesPointerEvents() {
-      if (!map) return;
-      const prospPane = map.getPane('prospectionPane');
-      const adhPane = map.getPane('adhesionPane');
-      if (!prospPane || !adhPane) return;
+   if (!map) return;
+   const prospPane = map.getPane('prospectionPane');
+   const adhPane = map.getPane('adhesionPane');
+   if (!prospPane || !adhPane) return;
 
-      // Règle de mesure ou outils de clic carte libre (Inspecter RPG, Cadastre+, Tracé) :
-      // les polygones existants laissent passer le clic directement vers la carte.
-      const bypassAllPolygons =
-        measureMode !== null ||
-        (isAdmin() && (currentTool === 'inspect_rpg' || currentTool === 'cadastre' || currentTool === 'draw'));
+   const bypassAllPolygons =
+     measureMode !== null ||
+     currentTool === 'edit_geom' ||
+     (isAdmin() && (currentTool === 'inspect_rpg' || currentTool === 'cadastre' || currentTool === 'draw'));
 
-      if (bypassAllPolygons) {
-        prospPane.style.pointerEvents = 'none';
-        adhPane.style.pointerEvents = 'none';
-        return;
-      }
+   if (bypassAllPolygons) {
+     prospPane.style.pointerEvents = 'none';
+     adhPane.style.pointerEvents = 'none';
+     prospPane.classList.add('pane-click-through');
+     adhPane.classList.add('pane-click-through');
+     return;
+   }
 
-      // Un adhérent en mode sélection parcellaire peut cliquer sur le cadastre
-      // même là où la couche de prospection recouvre déjà le terrain, tout en
-      // gardant ses propres îlots d'adhésion cliquables au-dessus.
-      if (isAdherent() && adherentSelectionEnabled) {
-        prospPane.style.pointerEvents = 'none';
-        adhPane.style.pointerEvents = 'auto';
-        return;
-      }
+   // Adhérent avec "Sélection active" cochée : la couche prospection devient 100 % transparente aux clics
+   if (isAdherent() && adherentSelectionEnabled) {
+     prospPane.style.pointerEvents = 'none';
+     prospPane.classList.add('pane-click-through');
+     adhPane.style.pointerEvents = 'auto';
+     adhPane.classList.remove('pane-click-through');
+     return;
+   }
 
-      prospPane.style.pointerEvents = 'auto';
-      adhPane.style.pointerEvents = 'auto';
-    }
+   prospPane.style.pointerEvents = 'auto';
+   adhPane.style.pointerEvents = 'auto';
+   prospPane.classList.remove('pane-click-through');
+   adhPane.classList.remove('pane-click-through');
+ }
 
     function scheduleBboxReload(delayMs = 280) {
       if (bboxReloadTimer) clearTimeout(bboxReloadTimer);
@@ -6981,7 +6989,15 @@
         });
 
         geoLayer.on('click', (ev) => {
-          L.DomEvent.stopPropagation(ev);
+         // Si un Adhérent est en mode sélection et clique sur une zone de prospection,
+         // on sélectionne la parcelle cadastrale dessous au lieu d'ouvrir la bulle prospection :
+         if (isAdherent() && adherentSelectionEnabled && !disp.isAdhesion) {
+           L.DomEvent.stopPropagation(ev);
+           handleCadastrePickAtLatLng(ev.latlng, 'adherent');
+           return;
+         }
+
+         L.DomEvent.stopPropagation(ev);
 
           // Mode Admin Regrouper / Fusionner
           if (isAdmin() && currentTool === 'merge') {
