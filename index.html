@@ -2426,7 +2426,12 @@
     function createIgnWmtsLayer(layerName, options = {}) {
       const format = options.format || 'image/png';
       const style = encodeURIComponent(options.style || 'normal');
-      const url = `https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=encodeURIComponent(layerName)&STYLE={style}&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=${encodeURIComponent(format)}`;
+      const url =
+        'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0' +
+        `&LAYER=${encodeURIComponent(layerName)}` +
+        `&STYLE=${style}` +
+        '&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}' +
+        `&FORMAT=${encodeURIComponent(format)}`;
 
       return L.tileLayer(url, {
         maxNativeZoom: options.maxNativeZoom || 18,
