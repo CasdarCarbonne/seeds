@@ -4207,7 +4207,7 @@
       const derobee2 = String(rawProps.culture_d2 || '').trim().toUpperCase();
       const derobees = [derobee1, derobee2]
         .filter(Boolean)
-        .map((c) => `c{RPG_CULTURE_CODES[c] ? ` (${RPG_CULTURE_CODES[c]})` : ''}`);
+        .map((c) => RPG_CULTURE_CODES[c] ? `${c} (${RPG_CULTURE_CODES[c]})` : c);
 
       return {
         codeCultu: codeCultu || (codeGroup ? `GRP-${codeGroup}` : 'RPG'),
