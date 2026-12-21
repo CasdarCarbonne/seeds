@@ -3854,6 +3854,7 @@
       // Boutons Export CSV / Export JSON / Import JSON visibles UNIQUEMENT pour les Admins (Req 19)
       const importExportBar = document.getElementById('import-export-bar');
       if (importExportBar) importExportBar.classList.toggle('hidden', role !== 'admin');
+      document.getElementById('btn-supabase-config')?.classList.toggle('hidden', role !== 'admin');
 
       // Sélection multiple en lot & sous-filtres Commune/Culture réservés Admin
       document.getElementById('btn-toggle-batch-mode')?.classList.toggle('hidden', role !== 'admin');
@@ -11153,6 +11154,337 @@
       document.addEventListener('DOMContentLoaded', initMyProfileFeature);
     } else {
       initMyProfileFeature();
+    }
+  // =========================================================================
+    // CORRECTIF : SUPPRESSION DES TRIANGLES RÉSIDUELS (ÉDITION DES LIMITES)
+    // =========================================================================
+    function measureRingMetrics(ring) {
+      if (!Array.isArray(ring) || ring.length < 4) return { areaSqm: 0, perimM: 0 };
+      try {
+        var areaSqm = Math.abs(turf.area(turf.polygon([ring])));
+        var perimM = turf.length(turf.lineString(ring), { units: 'kilometers' }) * 1000;
+        return {
+          areaSqm: Number.isFinite(areaSqm) ? areaSqm : 0,
+          perimM: Number.isFinite(perimM) && perimM > 0 ? perimM : 0
+        };
+      } catch (_) {
+        return { areaSqm: 0, perimM: 0 };
+      }
+    }
+
+    function isResidualSliverRing(ring, maxSmallAreaSqm, maxSliverAreaSqm, minThicknessRatio) {
+      var m = measureRingMetrics(ring);
+      if (m.areaSqm <= 0) return true;
+      if (m.areaSqm < maxSmallAreaSqm) return true;
+      var ratio = m.perimM > 0 ? (m.areaSqm / m.perimM) : 999;
+      if (m.areaSqm < maxSliverAreaSqm && ratio < minThicknessRatio) return true;
+      return false;
+    }
+
+    function cleanDifferenceGeometry(diffFeature, aggressive) {
+      var pure = extractPureGeometry(diffFeature);
+      if (!pure) return null;
+
+      var smallThreshold = aggressive ? 150 : 45;
+      var sliverThreshold = aggressive ? 650 : 450;
+      var thicknessRatio = aggressive ? 1.05 : 0.85;
+
+      var rawPolys = pure.type === 'Polygon'
+        ? [pure.coordinates]
+        : (pure.type === 'MultiPolygon' ? pure.coordinates : []);
+
+      if (!Array.isArray(rawPolys) || rawPolys.length === 0) return null;
+
+      var scored = rawPolys
+        .filter(function (rings) { return Array.isArray(rings) && Array.isArray(rings[0]) && rings[0].length >= 4; })
+        .map(function (rings) {
+          return { rings: rings, metrics: measureRingMetrics(rings[0]) };
+        })
+        .sort(function (a, b) { return b.metrics.areaSqm - a.metrics.areaSqm; });
+
+      if (scored.length === 0) return null;
+
+      var cleanedPolys = [];
+      scored.forEach(function (item, idx) {
+        if (idx > 0 && isResidualSliverRing(item.rings[0], smallThreshold, sliverThreshold, thicknessRatio)) {
+          return;
+        }
+        var outer = item.rings[0];
+        var cleanHoles = item.rings.slice(1).filter(function (hole) {
+          return !isResidualSliverRing(hole, smallThreshold, sliverThreshold, thicknessRatio);
+        });
+        cleanedPolys.push([outer].concat(cleanHoles));
+      });
+
+      if (cleanedPolys.length === 0) return null;
+      if (cleanedPolys.length === 1) {
+        return { type: 'Polygon', coordinates: cleanedPolys[0] };
+      }
+      return { type: 'MultiPolygon', coordinates: cleanedPolys };
+    }
+
+    window.cleanEditGeomResidues = function cleanEditGeomResidues() {
+      if (!editGeomState || !Array.isArray(editGeomState.polygonsLatLngs)) return;
+      var beforePolys = editGeomState.polygonsLatLngs.length;
+      var beforeHoles = editGeomState.polygonsLatLngs.reduce(function (acc, r) { return acc + Math.max(0, r.length - 1); }, 0);
+
+      var currentGeo = editablePolygonsLatLngsToGeojson(editGeomState.polygonsLatLngs);
+      if (!currentGeo) return;
+
+      var cleaned = cleanDifferenceGeometry(currentGeo, true);
+      if (!cleaned) {
+        showToast('Aucun résidu détecté.', 'info', 2500);
+        return;
+      }
+
+      var simplified = simplifyParcelGeometry(cleaned);
+      var nextPolys = geojsonToEditablePolygonsLatLngs(simplified || cleaned);
+      if (nextPolys.length === 0) return;
+
+      var afterPolys = nextPolys.length;
+      var afterHoles = nextPolys.reduce(function (acc, r) { return acc + Math.max(0, r.length - 1); }, 0);
+      var removedCount = Math.max(0, (beforePolys - afterPolys) + (beforeHoles - afterHoles));
+
+      editGeomState.polygonsLatLngs = nextPolys;
+      rebuildEditableGeometryHandles();
+      updateFloatingEditBarReadout();
+
+      if (removedCount > 0) {
+        showToast(removedCount + ' triangle(s) résiduel(s) supprimé(s). Cliquez sur « Enregistrer les limites ».', 'success', 4200);
+      } else {
+        showToast('Aucun micro-résidu automatique : faites un clic droit sur un point blanc du triangle pour l’effacer.', 'info', 4200);
+      }
+    };
+
+    function ensureFloatingEditBar() {
+      if (floatingEditBarEl) return floatingEditBarEl;
+      var wrapper = document.getElementById('map-wrapper');
+      if (!wrapper) return null;
+
+      var bar = document.createElement('div');
+      bar.id = 'floating-geom-edit-bar';
+      bar.className = 'hidden absolute bottom-6 left-1/2 -translate-x-1/2 z-[1150] bg-slate-900/95 backdrop-blur-md text-white px-3.5 py-2.5 rounded-2xl border border-slate-700 shadow-2xl flex flex-wrap items-center gap-2 max-w-[95vw]';
+      bar.innerHTML = `
+        <div class="flex items-center gap-2 pr-2 border-r border-slate-700">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+          <div class="leading-tight">
+            <p class="text-[11px] font-extrabold text-white">Édition des limites</p>
+            <p id="floating-edit-area" class="text-[10px] font-mono text-emerald-300">0,00 ha</p>
+          </div>
+        </div>
+
+        <button id="btn-floating-cadastre-toggle" type="button" onclick="toggleEditGeomCadastreMode()"
+          title="Ajouter ou retirer une parcelle cadastrale entière en cliquant dessus"
+          class="px-2.5 py-1.5 rounded-xl border border-slate-600 bg-slate-800 hover:bg-slate-700 text-[11px] font-semibold text-slate-200 flex items-center gap-1.5 transition">
+          <i class="fa-solid fa-border-all text-amber-400"></i>
+          <span>+ / - Cadastre</span>
+        </button>
+
+        <button type="button" onclick="cleanEditGeomResidues()"
+          title="Supprimer automatiquement les petits triangles et bordures résiduelles"
+          class="px-2.5 py-1.5 rounded-xl border border-amber-500/50 bg-amber-950/60 hover:bg-amber-600 text-[11px] font-semibold text-amber-200 hover:text-white flex items-center gap-1.5 transition">
+          <i class="fa-solid fa-broom text-amber-300"></i>
+          <span>Nettoyer résidus</span>
+        </button>
+
+        <button type="button" onclick="switchEditBarToCutoutSplit()"
+          title="Tracer un polygone à soustraire de cet îlot pour en faire un nouvel îlot séparé"
+          class="px-2.5 py-1.5 rounded-xl border border-indigo-500/50 bg-indigo-950/70 hover:bg-indigo-700 text-[11px] font-semibold text-indigo-200 hover:text-white flex items-center gap-1.5 transition">
+          <i class="fa-solid fa-scissors text-indigo-300"></i>
+          <span>Découper en nouvel îlot</span>
+        </button>
+
+        <button type="button" onclick="startRedrawInEditGeom()"
+          title="Effacer et redessiner entièrement les contours au clic"
+          class="px-2.5 py-1.5 rounded-xl border border-slate-600 bg-slate-800 hover:bg-slate-700 text-[11px] font-semibold text-slate-200 flex items-center gap-1.5 transition">
+          <i class="fa-solid fa-draw-polygon text-sky-400"></i>
+          <span>Retracer</span>
+        </button>
+
+        <button type="button" onclick="saveGeometryEdit()"
+          class="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition">
+          <i class="fa-solid fa-floppy-disk"></i>
+          <span>Enregistrer les limites</span>
+        </button>
+
+        <button type="button" onclick="cancelGeometryEdit()"
+          class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-red-600 text-slate-300 hover:text-white text-[11px] font-semibold transition">
+          Annuler
+        </button>
+      `;
+      L.DomEvent.disableClickPropagation(bar);
+      wrapper.appendChild(bar);
+      floatingEditBarEl = bar;
+      return bar;
+    }
+
+    function rebuildEditableGeometryHandles() {
+      if (!editGeomState || !selectionLayerGroup) return;
+      selectionLayerGroup.clearLayers();
+      editGeomState.vertexMarkers = [];
+      editGeomState.midpointMarkers = [];
+
+      editGeomState.polygonLayer = L.polygon(editGeomState.polygonsLatLngs, {
+        pane: 'selectionPane',
+        color: '#059669',
+        weight: 3,
+        fillColor: '#10b981',
+        fillOpacity: 0.28,
+        interactive: false
+      }).addTo(selectionLayerGroup);
+
+      editGeomState.polygonsLatLngs.forEach(function (rings, polyIdx) {
+        rings.forEach(function (ring, ringIdx) {
+          var len = ring.length;
+          for (var vIdx = 0; vIdx < len; vIdx += 1) {
+            (function (pIdx, rIdx, vertIdx) {
+              var latlng = ring[vertIdx];
+
+              var vMarker = L.marker(latlng, {
+                pane: 'measurePane',
+                draggable: true,
+                icon: L.divIcon({ className: 'vertex-handle', iconSize: [12, 12] })
+              }).addTo(selectionLayerGroup);
+
+              vMarker.on('drag', function (ev) {
+                editGeomState.polygonsLatLngs[pIdx][rIdx][vertIdx] = ev.target.getLatLng();
+                if (editGeomState.polygonLayer) {
+                  editGeomState.polygonLayer.setLatLngs(editGeomState.polygonsLatLngs);
+                }
+                updateFloatingEditBarReadout();
+              });
+
+              vMarker.on('dragend', function () {
+                rebuildEditableGeometryHandles();
+                updateFloatingEditBarReadout();
+              });
+
+              vMarker.on('contextmenu', function (ev) {
+                L.DomEvent.stop(ev);
+                var targetPoly = editGeomState.polygonsLatLngs[pIdx];
+                var targetRing = targetPoly ? targetPoly[rIdx] : null;
+                if (!targetRing) return;
+
+                if (targetRing.length <= 3) {
+                  if (rIdx > 0) {
+                    targetPoly.splice(rIdx, 1);
+                    rebuildEditableGeometryHandles();
+                    updateFloatingEditBarReadout();
+                    showToast('Triangle intérieur supprimé.', 'success', 2200);
+                    return;
+                  }
+                  if (editGeomState.polygonsLatLngs.length > 1) {
+                    editGeomState.polygonsLatLngs.splice(pIdx, 1);
+                    rebuildEditableGeometryHandles();
+                    updateFloatingEditBarReadout();
+                    showToast('Triangle résiduel supprimé.', 'success', 2200);
+                    return;
+                  }
+                  showToast("Impossible : l'îlot principal doit conserver au moins 3 sommets.", 'warning', 2500);
+                  return;
+                }
+
+                targetRing.splice(vertIdx, 1);
+                rebuildEditableGeometryHandles();
+                updateFloatingEditBarReadout();
+              });
+
+              editGeomState.vertexMarkers.push(vMarker);
+
+              var nextLatLng = ring[(vertIdx + 1) % len];
+              var midLatLng = L.latLng(
+                (latlng.lat + nextLatLng.lat) / 2,
+                (latlng.lng + nextLatLng.lng) / 2
+              );
+
+              var mMarker = L.marker(midLatLng, {
+                pane: 'measurePane',
+                draggable: true,
+                icon: L.divIcon({ className: 'vertex-handle-midpoint', iconSize: [10, 10] })
+              }).addTo(selectionLayerGroup);
+
+              mMarker.on('click', function (ev) {
+                L.DomEvent.stop(ev);
+                editGeomState.polygonsLatLngs[pIdx][rIdx].splice(vertIdx + 1, 0, midLatLng);
+                rebuildEditableGeometryHandles();
+                updateFloatingEditBarReadout();
+              });
+
+              mMarker.on('dragend', function (ev) {
+                var newPos = ev.target.getLatLng();
+                editGeomState.polygonsLatLngs[pIdx][rIdx].splice(vertIdx + 1, 0, newPos);
+                rebuildEditableGeometryHandles();
+                updateFloatingEditBarReadout();
+              });
+
+              editGeomState.midpointMarkers.push(mMarker);
+            })(polyIdx, ringIdx, vIdx);
+          }
+        });
+      });
+    }
+
+    async function handleEditGeomCadastreToggleAtPoint(latlng) {
+      if (!editGeomState || !map) return;
+      if (map.getZoom() < 14) {
+        showToast('Zoomez au niveau 14+ pour ajouter ou retirer une parcelle cadastrale.', 'warning');
+        return;
+      }
+
+      setMapStatusPill('Calcul géométrique avec la parcelle cadastrale…', true);
+      try {
+        var cadFeat = await fetchCadastreParcelAtPoint(latlng.lat, latlng.lng);
+        setMapStatusPill('');
+        if (!cadFeat || !cadFeat.geometry) {
+          showToast('Aucune parcelle cadastrale trouvée à cet emplacement.', 'warning');
+          return;
+        }
+
+        var currentGeo = editablePolygonsLatLngsToGeojson(editGeomState.polygonsLatLngs);
+        if (!currentGeo) return;
+
+        var currentFeat = turf.feature(currentGeo);
+        var cadArea = Math.max(1, turf.area(cadFeat));
+        var overlapArea = 0;
+        try {
+          var inter = turf.intersect(currentFeat, cadFeat);
+          if (inter) overlapArea = turf.area(inter);
+        } catch (_) {
+          overlapArea = 0;
+        }
+
+        var updatedGeom = null;
+        var refLabel = (cadFeat.properties && cadFeat.properties.refLabel) ? cadFeat.properties.refLabel : 'parcelle';
+
+        if (overlapArea / cadArea > 0.45) {
+          var diff = turf.difference(currentFeat, cadFeat);
+          var cleanedDiff = cleanDifferenceGeometry(diff, false);
+          if (!cleanedDiff || computeGeojsonAreaHa(cleanedDiff) < 0.005) {
+            showToast('Impossible de retirer la dernière parcelle restante de l’îlot.', 'warning');
+            return;
+          }
+          updatedGeom = simplifyParcelGeometry(cleanedDiff);
+          showToast('Parcelle ' + refLabel + ' retirée des limites de l’îlot.', 'info', 2600);
+        } else {
+          var unioned = safeTurfUnionFeatures([currentFeat, cadFeat]);
+          updatedGeom = simplifyParcelGeometry(unioned);
+          if (cadFeat.properties && cadFeat.properties.refLabel) {
+            editGeomState.cadastreRefsAdded.push(cadFeat.properties.refLabel);
+          }
+          showToast('Parcelle ' + refLabel + ' ajoutée aux limites de l’îlot.', 'success', 2600);
+        }
+
+        var nextPolys = geojsonToEditablePolygonsLatLngs(updatedGeom);
+        if (nextPolys.length > 0) {
+          editGeomState.polygonsLatLngs = nextPolys;
+          rebuildEditableGeometryHandles();
+          updateFloatingEditBarReadout();
+        }
+      } catch (err) {
+        console.error('Erreur modification cadastre sur îlot :', err);
+        setMapStatusPill('');
+        showToast('Erreur lors de la mise à jour géométrique cadastrale.', 'error');
+      }
     }
   </script>
 </body>
