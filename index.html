@@ -1170,8 +1170,10 @@
               <span>Détecter via RPG IGN</span>
             </button>
           </div>
-          <input id="adh-form-culture" type="text" placeholder="Ex : Blé tendre — Blé tendre d'hiver (BTH)"
-            class="w-full px-3 py-2 rounded-lg border border-slate-300 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/20 outline-none" />
+          <select id="adh-form-culture"
+            class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/20 outline-none">
+            <option value="">— Choisir une culture RPG (indicatif) —</option>
+          </select>
         </div>
 
         <div>
@@ -1292,8 +1294,10 @@
         <div>
           <label for="ilot-culture" class="block font-bold text-slate-700 mb-1">Culture / RPG (Format normalisé)</label>
           <div class="flex items-center gap-2">
-            <input id="ilot-culture" type="text" placeholder="Ex : Orge — Orge de printemps (ORP)"
-              class="flex-1 px-3 py-2 rounded-lg border border-slate-300 focus:border-slate-800 outline-none" />
+            <select id="ilot-culture"
+              class="flex-1 px-3 py-2 rounded-lg border border-slate-300 bg-white focus:border-slate-800 outline-none">
+              <option value="">— Choisir une culture RPG (indicatif) —</option>
+            </select>
             <button id="btn-ilot-associer-rpg" type="button"
               title="Rechercher la culture RPG majoritaire sur toute la surface de l'îlot"
               class="px-3 py-2 rounded-lg bg-teal-600 hover:bg-teal-500 text-white font-bold flex items-center gap-1.5 shrink-0 transition">
@@ -1376,11 +1380,44 @@
           </div>
         </div>
 
-        <div>
-          <label for="ilot-note" class="block font-bold text-slate-700 mb-1">Note</label>
-          <textarea id="ilot-note" rows="3" placeholder="Observations terrain, lignes électriques, contraintes UAS, historique…"
+       <div>
+          <label for="ilot-note" class="block font-bold text-slate-700 mb-1">Note sur l'îlot <span class="font-normal text-slate-400">(notifie l'équipe sans modifier le statut)</span></label>
+          <textarea id="ilot-note" rows="2" placeholder="Observations terrain, lignes électriques, contraintes UAS, précision pour l'équipe…"
             class="w-full px-3 py-2 rounded-lg border border-slate-300 focus:border-slate-800 outline-none resize-y"></textarea>
         </div>
+
+        <!-- Fil de messagerie rattaché à cet îlot -->
+        <div id="ilot-messages-box" class="hidden rounded-xl border border-sky-200 bg-sky-50/50 p-3 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="font-extrabold text-sky-950 flex items-center gap-1.5">
+              <i class="fa-solid fa-comments text-sky-600"></i>
+              <span>Échanges sur cet îlot</span>
+            </span>
+            <span id="ilot-messages-count" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-sky-100 text-sky-800">0</span>
+          </div>
+          <div id="ilot-messages-list" class="max-h-36 overflow-y-auto space-y-1.5 pr-1"></div>
+          <div class="flex items-center gap-1.5 pt-1">
+            <input id="ilot-quick-msg-input" type="text" placeholder="Écrire un message à propos de cet îlot…"
+              class="flex-1 px-2.5 py-1.5 rounded-lg border border-sky-300 bg-white text-xs outline-none focus:border-sky-600" />
+            <button id="btn-ilot-quick-msg-send" type="button"
+              class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs flex items-center gap-1 shrink-0 transition">
+              <i class="fa-solid fa-paper-plane text-[10px]"></i>
+              <span>Envoyer</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Historique des modifications de cet îlot (visible Admin uniquement) -->
+        <details id="ilot-history-details" class="hidden rounded-xl border border-slate-200 bg-slate-50">
+          <summary class="px-3 py-2 cursor-pointer flex items-center justify-between font-bold text-slate-700 hover:bg-slate-100 rounded-xl">
+            <span class="flex items-center gap-1.5">
+              <i class="fa-solid fa-clock-rotate-left text-amber-600"></i>
+              <span>Historique des modifications de cet îlot</span>
+            </span>
+            <i class="fa-solid fa-chevron-down accordion-chevron text-[10px] text-slate-400 transition-transform"></i>
+          </summary>
+          <div id="ilot-history-list" class="px-3 pb-3 pt-1 space-y-1.5 max-h-40 overflow-y-auto border-t border-slate-200/80 text-[11px]"></div>
+        </details>
 
         <!-- Barre d'actions Fiche Îlot -->
         <div class="pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
@@ -2333,7 +2370,11 @@
       const prospHa = Number(globalSurfaces?.prospection?.surface_ha || 0);
       const adhCount = Number(globalSurfaces?.adhesion?.count || 0);
       const adhHa = Number(globalSurfaces?.adhesion?.surface_ha || 0);
-      const trashCount = Number(globalSurfaces?.corbeille_count || 0);
+      const trashCount = (isAdherent() && currentUser)
+        ? (adherentOwnParcels.length > 0 ? adherentOwnParcels : parcels).filter(
+            (p) => p && p.deleted && (p.isOwner || p.user_id === currentUser.id)
+          ).length
+        : Number(globalSurfaces?.corbeille_count || 0);
 
       const elProspCount = document.getElementById('stat-prospection-count');
       const elProspHa = document.getElementById('stat-prospection-ha');
@@ -6225,7 +6266,10 @@
             culture: normCulture
           }
         };
-        toggleAdherentCadastreFeature(feat, false);
+        const clippedProspFeat = typeof clipOutExistingAdhesionsFromSelection === 'function'
+          ? clipOutExistingAdhesionsFromSelection(feat)
+          : feat;
+        if (clippedProspFeat) toggleAdherentCadastreFeature(clippedProspFeat, false);
         return;
       }
 
@@ -6281,7 +6325,10 @@
           }
         };
 
-        toggleAdherentCadastreFeature(feat, false);
+        const clippedIgnFeat = typeof clipOutExistingAdhesionsFromSelection === 'function'
+          ? clipOutExistingAdhesionsFromSelection(feat)
+          : feat;
+        if (clippedIgnFeat) toggleAdherentCadastreFeature(clippedIgnFeat, false);
       } catch (err) {
         console.error('Erreur sélection RPG Adhérent :', err);
         setMapStatusPill('');
@@ -7003,11 +7050,18 @@
         updatedParcel.dateStr = todayDateStr();
       }
 
+      const originalGeomBeforeEdit = editGeomState?.originalGeom
+        ? JSON.parse(JSON.stringify(editGeomState.originalGeom))
+        : null;
+
       setMapStatusPill('Enregistrement des nouvelles limites…', true);
       const ok = await syncParcelToCloud(
         updatedParcel,
         updatedParcel.family === 'adhesion' ? (updatedParcel.applicant || (isAdherent() ? buildProfilContactFallback() : null)) : null
       );
+      if (ok && parcel.family === 'adhesion' && originalGeomBeforeEdit && typeof maybeReturnRemovedPieceToProspection === 'function') {
+        await maybeReturnRemovedPieceToProspection(originalGeomBeforeEdit, simplified, parcel);
+      }
       setMapStatusPill('');
 
       if (!ok) return;
@@ -8022,7 +8076,7 @@
       await fetchParcelsFromCloud(false);
     }
 
-    async function syncParcelToCloud(parcel, contactInfo = null) {
+    async function syncParcelToCloud(parcel, contactInfo = null, options = {}) {
       if (!supabaseClient) {
         showToast('Connexion Supabase absente : vérifiez la clé publique.', 'error');
         return false;
@@ -8039,11 +8093,12 @@
         return false;
       }
 
+      const keepAdherentStatus = Boolean(isAdherent() && options.preserveAdherentStatus && STATUS_CONFIG[parcel.status]);
       const effectiveStatus = isAdherent()
-        ? 'demande_adhesion'
+        ? (keepAdherentStatus ? parcel.status : 'demande_adhesion')
         : (STATUS_CONFIG[parcel.status] ? parcel.status : 'a_verifier');
       const effectiveFamily = getStatusFamily(effectiveStatus);
-      const dateStr = isAdherent() ? todayDateStr() : formatToDateStr(parcel.dateStr);
+      const dateStr = (isAdherent() && !keepAdherentStatus) ? todayDateStr() : formatToDateStr(parcel.dateStr);
       const surfaceHa = Number(parcel.surfaceHa) > 0
         ? Math.round(Number(parcel.surfaceHa) * 100) / 100
         : computeGeojsonAreaHa(simplifiedGeom);
@@ -8121,6 +8176,22 @@
 
             if (contactErr) throw contactErr;
           }
+        } else if (isAdmin() && effectiveFamily === 'prospection') {
+          // Si un Admin repasse un îlot d'adhésion en prospection, on nettoie le contact rattaché
+          try {
+            await supabaseClient.from('adhesions_contacts').delete().eq('parcelle_id', rowPayload.id);
+          } catch (_) { /* ignore */ }
+        }
+
+        // Dès qu'un Admin valide une adhésion (Adhésion validée ou Opérationnel), retirer/découper la couche Prospection dessous
+        if (
+          isAdmin() &&
+          !rowPayload.deleted &&
+          !options.skipProspectionCleanup &&
+          ['adhesion_validee', 'operationnel'].includes(effectiveStatus) &&
+          typeof reconcileProspectionUnderValidatedAdhesion === 'function'
+        ) {
+          await reconcileProspectionUnderValidatedAdhesion([{ id: rowPayload.id, geometry: simplifiedGeom }]);
         }
 
         return true;
@@ -8135,9 +8206,12 @@
       const parcel = parcelsById.get(parcelId) || adherentOwnParcels.find((x) => x.id === parcelId);
       if (!parcel || !canUserEditParcel(parcel)) return;
 
+      const wasValidatedAdh = parcel.family === 'adhesion' && ['adhesion_validee', 'operationnel'].includes(parcel.status);
       const confirmed = await confirmDialog({
         title: 'Mettre cet îlot à la corbeille ?',
-        message: 'L’îlot sera masqué de la carte active mais pourra être restauré depuis la corbeille.',
+        message: wasValidatedAdh
+          ? 'L’îlot sera déplacé dans la corbeille et son emprise sera remise en couche Prospection (« À vérifier ») sans vos coordonnées.'
+          : 'L’îlot sera masqué de la carte active mais pourra être restauré depuis la corbeille.',
         confirmText: 'Mettre à la corbeille',
         danger: true
       });
@@ -8150,9 +8224,18 @@
           .eq('id', parcelId);
         if (error) throw error;
 
+        if (wasValidatedAdh && typeof maybeReturnFullParcelToProspection === 'function') {
+          await maybeReturnFullParcelToProspection(parcel);
+        }
+
         closeModal('modal-ilot');
         map?.closePopup();
-        showToast('Îlot déplacé dans la corbeille.', 'info');
+        showToast(
+          wasValidatedAdh
+            ? 'Îlot mis à la corbeille et surface reversée en Prospection (À vérifier).'
+            : 'Îlot déplacé dans la corbeille.',
+          'info'
+        );
         await fetchParcelsFromCloud(true);
       } catch (err) {
         showToast(`Impossible de déplacer dans la corbeille : ${err.message}`, 'error');
@@ -11485,6 +11568,1209 @@
         setMapStatusPill('');
         showToast('Erreur lors de la mise à jour géométrique cadastrale.', 'error');
       }
+    }
+  // =========================================================================
+    // MODULE V9 : MENU RPG, VERROUILLAGE FICHE ADHÉRENT, DÉCOUPE PROSPECTION,
+    //             HISTORIQUE ADMIN & MESSAGERIE INTERNE (SANS FORMSPREE)
+    // =========================================================================
+    let allMessagesCache = [];
+    let activeMessageThreadAdherentId = null;
+    let messagesRealtimeChannel = null;
+    let auditPreviewLayer = null;
+    let pendingBatchValidationIds = new Set();
+    let pendingAdhesionFormNote = '';
+
+    // 1. MENU DÉROULANT INTELLIGENT POUR LA CULTURE RPG (FORMAT B)
+    function populateRpgCultureSelect(selectEl) {
+      if (!selectEl || selectEl.tagName !== 'SELECT') return;
+      selectEl.innerHTML = '';
+
+      const emptyOpt = document.createElement('option');
+      emptyOpt.value = '';
+      emptyOpt.textContent = '— Choisir une culture RPG (indicatif) —';
+      selectEl.appendChild(emptyOpt);
+
+      const byGroup = {};
+      Object.entries(PAC_CULTURE_DICT).forEach(([code, [grp, label]]) => {
+        if (!byGroup[grp]) byGroup[grp] = [];
+        const formatted = normalizeCultureFormatB(code, grp);
+        byGroup[grp].push({ code, label, formatted });
+      });
+
+      Object.keys(RPG_GROUPS).sort().forEach((grpCode) => {
+        const items = byGroup[grpCode] || [];
+        const optgroup = document.createElement('optgroup');
+        optgroup.label = `${grpCode} — ${RPG_GROUPS[grpCode].label}`;
+
+        if (items.length > 0) {
+          const seen = new Set();
+          items
+            .sort((a, b) => a.label.localeCompare(b.label, 'fr'))
+            .forEach((it) => {
+              if (seen.has(it.formatted)) return;
+              seen.add(it.formatted);
+              const opt = document.createElement('option');
+              opt.value = it.formatted;
+              opt.textContent = `${it.label} (${it.code})`;
+              optgroup.appendChild(opt);
+            });
+        } else {
+          const opt = document.createElement('option');
+          opt.value = RPG_GROUPS[grpCode].label;
+          opt.textContent = RPG_GROUPS[grpCode].label;
+          optgroup.appendChild(opt);
+        }
+        selectEl.appendChild(optgroup);
+      });
+
+      const customGrp = document.createElement('optgroup');
+      customGrp.label = 'Hors PAC / Autres couverts';
+      customGrp.setAttribute('data-custom-rpg', '1');
+      const horsPacOpt = document.createElement('option');
+      horsPacOpt.value = 'Divers — Hors PAC / Non déclaré';
+      horsPacOpt.textContent = 'Hors PAC / Non déclaré';
+      customGrp.appendChild(horsPacOpt);
+      selectEl.appendChild(customGrp);
+    }
+
+    function installSmartCultureSelect(selectId) {
+      const sel = document.getElementById(selectId);
+      if (!sel || sel.tagName !== 'SELECT' || sel._smartCultureInstalled) return;
+      populateRpgCultureSelect(sel);
+
+      const desc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+      if (desc && desc.get && desc.set) {
+        Object.defineProperty(sel, 'value', {
+          configurable: true,
+          get() { return desc.get.call(this); },
+          set(rawVal) {
+            const raw = String(rawVal || '').trim();
+            if (!raw) {
+              desc.set.call(this, '');
+              return;
+            }
+            const norm = normalizeCultureFormatB(raw);
+            const hasOption = Array.from(this.options).some((o) => o.value === norm);
+            if (!hasOption) {
+              const targetGrp = this.querySelector('optgroup[data-custom-rpg="1"]') || this;
+              const opt = document.createElement('option');
+              opt.value = norm;
+              opt.textContent = norm;
+              targetGrp.appendChild(opt);
+            }
+            desc.set.call(this, norm);
+          }
+        });
+      }
+      sel._smartCultureInstalled = true;
+    }
+
+    // 2. GESTION GÉOMÉTRIQUE PROSPECTION <-> ADHÉSION (POINTS 1, 3 & ANTI-DOUBLON RPG)
+    function safeCleanDiffGeom(diffFeat, aggressive = false) {
+      if (!diffFeat) return null;
+      if (typeof cleanDifferenceGeometry === 'function') {
+        return cleanDifferenceGeometry(diffFeat, aggressive);
+      }
+      return extractPureGeometry(diffFeat);
+    }
+
+    // Déduit automatiquement les parcelles déjà engagées en Adhésion lorsqu'on clique sur un grand bloc RPG
+    function clipOutExistingAdhesionsFromSelection(feature) {
+      if (!feature || !feature.geometry || typeof turf === 'undefined') return feature;
+      const activeAdhesions = (parcels || []).filter((p) => !p.deleted && p.family === 'adhesion' && p.geometry);
+      if (activeAdhesions.length === 0) return feature;
+
+      let workGeom = extractPureGeometry(feature.geometry);
+      const origAreaHa = computeGeojsonAreaHa(workGeom);
+      if (origAreaHa <= 0) return feature;
+
+      const fBbox = turf.bbox(turf.feature(workGeom));
+      let clipped = false;
+
+      for (const adh of activeAdhesions) {
+        try {
+          const aFeat = turf.feature(adh.geometry);
+          const aBbox = turf.bbox(aFeat);
+          if (fBbox[2] < aBbox[0] || fBbox[0] > aBbox[2] || fBbox[3] < aBbox[1] || fBbox[1] > aBbox[3]) continue;
+
+          const wFeat = turf.feature(workGeom);
+          if (!turf.booleanIntersects(wFeat, aFeat)) continue;
+          const inter = turf.intersect(wFeat, aFeat);
+          if (!inter || turf.area(inter) < 35) continue;
+
+          const diff = turf.difference(wFeat, aFeat);
+          const cleaned = safeCleanDiffGeom(diff, true);
+          if (!cleaned || computeGeojsonAreaHa(cleaned) < 0.03) {
+            showToast("Cet îlot fait déjà l'objet d'une demande ou d'une adhésion enregistrée.", 'warning', 4200);
+            return null;
+          }
+          workGeom = simplifyParcelGeometry(cleaned);
+          clipped = true;
+        } catch (_) { /* ignore */ }
+      }
+
+      if (!clipped) return feature;
+      const nextHa = computeGeojsonAreaHa(workGeom);
+      showToast(
+        `Partie déjà engagée déduite automatiquement : surface libre retenue ${formatHa(nextHa)}.`,
+        'info',
+        4500
+      );
+      return {
+        ...feature,
+        geometry: workGeom,
+        properties: {
+          ...(feature.properties || {}),
+          surfaceHa: nextHa
+        }
+      };
+    }
+
+    // Supprime ou découpe la couche bleue Prospection sous les îlots passant en Adhésion validée ou Opérationnel
+    async function reconcileProspectionUnderValidatedAdhesion(validatedList) {
+      if (!isAdmin() || !supabaseClient || !Array.isArray(validatedList) || validatedList.length === 0) return 0;
+
+      const prospectionCandidates = (parcels || []).filter(
+        (p) => p && !p.deleted && p.family === 'prospection' && p.status !== 'interdiction' && p.geometry
+      );
+      if (prospectionCandidates.length === 0) return 0;
+
+      let touchedCount = 0;
+
+      for (const adh of validatedList) {
+        const adhGeom = extractPureGeometry(adh?.geometry);
+        if (!adhGeom) continue;
+        let adhFeat;
+        let adhBbox;
+        try {
+          adhFeat = turf.feature(adhGeom);
+          adhBbox = turf.bbox(adhFeat);
+        } catch (_) { continue; }
+
+        for (const prosp of prospectionCandidates) {
+          if (prosp._absorbedByValidation || prosp.id === adh.id || !prosp.geometry) continue;
+          try {
+            const prospFeat = turf.feature(prosp.geometry);
+            const pBbox = turf.bbox(prospFeat);
+            if (adhBbox[2] < pBbox[0] || adhBbox[0] > pBbox[2] || adhBbox[3] < pBbox[1] || adhBbox[1] > pBbox[3]) {
+              continue;
+            }
+            if (!turf.booleanIntersects(prospFeat, adhFeat)) continue;
+            const inter = turf.intersect(prospFeat, adhFeat);
+            if (!inter || turf.area(inter) < 30) continue; // ignore simple contact de bordure < 30 m²
+
+            const diff = turf.difference(prospFeat, adhFeat);
+            const cleaned = safeCleanDiffGeom(diff, false);
+            const remHa = cleaned ? computeGeojsonAreaHa(cleaned) : 0;
+
+            if (!cleaned || remHa < 0.05) {
+              // Recouvrement complet -> suppression de l'îlot bleu de prospection
+              const { error: delErr } = await supabaseClient.from('parcelles').delete().eq('id', prosp.id);
+              if (!delErr) {
+                prosp._absorbedByValidation = true;
+                touchedCount += 1;
+              }
+            } else {
+              // Recouvrement partiel -> découpe de l'îlot bleu pour ne garder que la partie non engagée
+              const simpRem = simplifyParcelGeometry(cleaned);
+              const nextData = {
+                geometry: simpRem,
+                name: prosp.name || '.',
+                dateStr: prosp.dateStr || todayDateStr(),
+                status: prosp.status,
+                family: 'prospection',
+                commune: prosp.commune || '',
+                cadastreRef: prosp.cadastreRef || '',
+                surfaceHa: remHa,
+                culture: prosp.culture || '',
+                note: prosp.note || '',
+                checklist: prosp.checklist || { acces: false, obstacle: false, aero: false }
+              };
+              const { error: updErr } = await supabaseClient
+                .from('parcelles')
+                .update({ data: nextData, updated_at: new Date().toISOString() })
+                .eq('id', prosp.id);
+              if (!updErr) {
+                prosp.geometry = simpRem;
+                prosp.surfaceHa = remHa;
+                touchedCount += 1;
+              }
+            }
+          } catch (err) {
+            console.warn('Découpe prospection sous adhésion ignorée sur', prosp.id, err);
+          }
+        }
+      }
+      return touchedCount;
+    }
+
+    // Soustrait ce qui est déjà couvert par de la prospection active avant de recréer une zone en "À vérifier"
+    function subtractExistingActiveParcels(targetGeom, excludeParcelId = '') {
+      let workGeom = extractPureGeometry(targetGeom);
+      if (!workGeom) return null;
+
+      const others = (parcels || []).filter(
+        (p) => p && !p.deleted && p.id !== excludeParcelId && p.status !== 'interdiction' && p.geometry
+      );
+
+      for (const other of others) {
+        try {
+          const wFeat = turf.feature(workGeom);
+          const oFeat = turf.feature(other.geometry);
+          const wb = turf.bbox(wFeat);
+          const ob = turf.bbox(oFeat);
+          if (wb[2] < ob[0] || wb[0] > ob[2] || wb[3] < ob[1] || wb[1] > ob[3]) continue;
+          if (!turf.booleanIntersects(wFeat, oFeat)) continue;
+
+          const diff = turf.difference(wFeat, oFeat);
+          const cleaned = safeCleanDiffGeom(diff, true);
+          if (!cleaned || computeGeojsonAreaHa(cleaned) < 0.05) return null;
+          workGeom = simplifyParcelGeometry(cleaned);
+        } catch (_) { /* ignore */ }
+      }
+      return computeGeojsonAreaHa(workGeom) >= 0.05 ? workGeom : null;
+    }
+
+    async function maybeReturnRemovedPieceToProspection(oldGeom, newGeom, sourceParcel) {
+      if (!supabaseClient || !oldGeom || !newGeom) return;
+      try {
+        const diff = turf.difference(turf.feature(oldGeom), turf.feature(newGeom));
+        const cleaned = safeCleanDiffGeom(diff, true);
+        if (!cleaned || computeGeojsonAreaHa(cleaned) < 0.05) return;
+
+        const uncovered = subtractExistingActiveParcels(cleaned, sourceParcel?.id || '');
+        if (!uncovered) return;
+
+        const areaHa = computeGeojsonAreaHa(uncovered);
+        if (areaHa < 0.05) return;
+
+        const { error } = await supabaseClient.rpc('return_geometry_to_prospection', {
+          p_geometry: simplifyParcelGeometry(uncovered),
+          p_surface_ha: areaHa,
+          p_commune: sourceParcel?.commune || '',
+          p_culture: sourceParcel?.culture || '',
+          p_cadastre_ref: '',
+          p_note: 'Parcelle retirée d’un îlot d’adhésion — remise en prospection à vérifier'
+        });
+        if (!error) {
+          showToast(`Zone retirée (${formatHa(areaHa)}) remise en Prospection « À vérifier ».`, 'info', 4500);
+        }
+      } catch (err) {
+        console.warn('Retour en prospection de la partie retirée ignoré :', err);
+      }
+    }
+
+    async function maybeReturnFullParcelToProspection(parcel) {
+      if (!supabaseClient || !parcel?.geometry) return;
+      try {
+        const uncovered = subtractExistingActiveParcels(parcel.geometry, parcel.id);
+        if (!uncovered) return;
+        const areaHa = computeGeojsonAreaHa(uncovered);
+        if (areaHa < 0.05) return;
+
+        await supabaseClient.rpc('return_geometry_to_prospection', {
+          p_geometry: simplifyParcelGeometry(uncovered),
+          p_surface_ha: areaHa,
+          p_commune: parcel.commune || '',
+          p_culture: parcel.culture || '',
+          p_cadastre_ref: parcel.cadastreRef || '',
+          p_note: 'Adhésion retirée — remise en prospection à vérifier'
+        });
+      } catch (err) {
+        console.warn('Retour complet en prospection ignoré :', err);
+      }
+    }
+
+    // 3. VERROUILLAGE DE LA FICHE ÎLOT POUR L'ADHÉRENT & SAUVEGARDE SANS PERTE DE STATUT
+    function applyIlotModalRoleLocks() {
+      const adh = isAdherent();
+      const admin = isAdmin();
+      const ilotId = (document.getElementById('ilot-id')?.value || '').trim();
+      const parcel = parcelsById.get(ilotId) || adherentOwnParcels.find((p) => p.id === ilotId) || currentModalDraftParcel;
+
+      const warnBox = document.getElementById('ilot-adherent-edit-warning');
+      if (warnBox) {
+        if (adh) {
+          warnBox.className = 'rounded-xl bg-sky-50 border border-sky-200 p-2.5 text-[11px] text-sky-950 flex items-start gap-2';
+          warnBox.innerHTML = `
+            <i class="fa-solid fa-circle-info text-sky-600 mt-0.5"></i>
+            <span>La <strong>culture RPG</strong> (indicative) et vos <strong>notes / messages</strong> n'altèrent pas le statut validé de votre îlot. Seule une modification géométrique (<em>Modifier limites</em> ou <em>Découper</em>) repasse l'îlot en <strong>Demande d'adhésion</strong>. Pour changer vos coordonnées, cliquez sur <strong>Profil</strong> en haut à droite.</span>
+          `;
+          warnBox.classList.remove('hidden');
+        } else {
+          warnBox.classList.add('hidden');
+        }
+      }
+
+      const lockReadonlyIds = [
+        'ilot-name', 'ilot-date', 'ilot-commune', 'ilot-cadastre-ref',
+        'ilot-app-prenom', 'ilot-app-nom', 'ilot-app-exploitation', 'ilot-app-phone', 'ilot-app-email'
+      ];
+      lockReadonlyIds.forEach((id) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.readOnly = adh;
+        el.classList.toggle('bg-slate-100', adh);
+        el.classList.toggle('text-slate-500', adh);
+        el.classList.toggle('cursor-not-allowed', adh);
+      });
+
+      const statusSel = document.getElementById('ilot-status');
+      if (statusSel) {
+        statusSel.disabled = adh;
+        statusSel.classList.toggle('bg-slate-100', adh);
+        statusSel.classList.toggle('text-slate-500', adh);
+        statusSel.classList.toggle('cursor-not-allowed', adh);
+      }
+
+      document.getElementById('btn-ilot-recalc-area')?.classList.toggle('hidden', adh);
+
+      ['ilot-chk-acces', 'ilot-chk-obstacle', 'ilot-chk-aero'].forEach((chkId) => {
+        const chk = document.getElementById(chkId);
+        if (!chk) return;
+        chk.disabled = adh;
+        const lbl = chk.closest('label');
+        if (lbl) {
+          lbl.classList.toggle('opacity-60', adh);
+          lbl.classList.toggle('pointer-events-none', adh);
+        }
+      });
+
+      // Chargement du fil de messages et de l'historique sur cet îlot
+      renderIlotMessagesBox(parcel);
+      if (admin && parcel && !parcel.isNewDraft) {
+        loadAndRenderIlotHistory(parcel.id);
+      } else {
+        document.getElementById('ilot-history-details')?.classList.add('hidden');
+      }
+    }
+
+    async function handleAdherentIlotSaveCapture(e) {
+      if (!isAdherent()) return; // Laisse l'Admin utiliser le traitement complet habituel
+      e.preventDefault();
+      e.stopImmediatePropagation();
+
+      const ilotId = (document.getElementById('ilot-id')?.value || '').trim();
+      const parcel = parcelsById.get(ilotId) || adherentOwnParcels.find((p) => p.id === ilotId);
+      if (!parcel || !canUserEditParcel(parcel)) {
+        showToast('Vous ne pouvez modifier que vos propres îlots.', 'error');
+        return;
+      }
+
+      const nextCulture = normalizeCultureFormatB(document.getElementById('ilot-culture')?.value || '');
+      const nextNote = (document.getElementById('ilot-note')?.value || '').trim();
+      const prevNote = (parcel.note || '').trim();
+      const noteChanged = Boolean(nextNote && nextNote !== prevNote);
+
+      const saveBtn = document.getElementById('btn-ilot-save');
+      if (saveBtn) saveBtn.disabled = true;
+
+      try {
+        const updatedParcel = {
+          ...parcel,
+          culture: nextCulture,
+          note: nextNote
+        };
+
+        const ok = await syncParcelToCloud(
+          updatedParcel,
+          parcel.applicant || buildProfilContactFallback(),
+          { preserveAdherentStatus: true }
+        );
+        if (!ok) return;
+
+        // Si une note a été ajoutée ou modifiée, prévenir l'équipe via la messagerie interne (pastille rouge, sans Formspree)
+        if (noteChanged) {
+          await sendInternalMessage({
+            parcelleId: parcel.id,
+            parcelleLabel: `${parcel.commune || 'Îlot'} · ${formatHa(parcel.surfaceHa)}`,
+            adherentId: currentUser.id,
+            content: `📝 Note sur l'îlot : ${nextNote}`,
+            silentToast: true
+          });
+        }
+
+        closeModal('modal-ilot');
+        showToast(
+          noteChanged
+            ? "Fiche enregistrée (statut conservé) et note transmise à l'équipe dans la messagerie."
+            : 'Culture RPG et fiche enregistrées (statut conservé).',
+          'success',
+          4200
+        );
+        await fetchParcelsFromCloud(true);
+      } finally {
+        if (saveBtn) saveBtn.disabled = false;
+      }
+    }
+
+    // 4. MESSAGERIE INTERNE (PASTILLE ROUGE EN HAUT À DROITE + FIL PAR ÎLOT)
+    function getMySenderDisplayName() {
+      const full = [currentProfil?.prenom, currentProfil?.nom].filter(Boolean).join(' ').trim();
+      return full || currentUser?.email || (isAdmin() ? 'Équipe CASDAR' : 'Adhérent');
+    }
+
+    async function loadAllMessages() {
+      if (!supabaseClient || !currentUser) {
+        allMessagesCache = [];
+        updateUnreadMessagesBadge();
+        return;
+      }
+      try {
+        const { data, error } = await supabaseClient
+          .from('messages')
+          .select('*')
+          .order('created_at', { ascending: true });
+        if (!error && Array.isArray(data)) {
+          allMessagesCache = data;
+        }
+      } catch (err) {
+        console.warn('Lecture messagerie ignorée :', err);
+      }
+      updateUnreadMessagesBadge();
+    }
+
+    function updateUnreadMessagesBadge() {
+      const badge = document.getElementById('messages-unread-badge');
+      if (!badge || !currentUser) return;
+
+      const unread = isAdmin()
+        ? allMessagesCache.filter((m) => !m.read_by_admin).length
+        : allMessagesCache.filter((m) => m.adherent_id === currentUser.id && !m.read_by_adherent).length;
+
+      if (unread > 0) {
+        badge.textContent = unread > 99 ? '99+' : String(unread);
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+
+    async function sendInternalMessage({ parcelleId = null, parcelleLabel = null, adherentId = null, adherentName = null, content = '', silentToast = false } = {}) {
+      if (!supabaseClient || !currentUser) return false;
+      const cleanText = String(content || '').trim();
+      if (!cleanText) return false;
+
+      const admin = isAdmin();
+      const targetAdherentId = admin ? adherentId : currentUser.id;
+      if (!targetAdherentId) {
+        showToast("Sélectionnez d'abord un adhérent destinataire.", 'warning');
+        return false;
+      }
+
+      let resolvedAdhName = adherentName || '';
+      if (!resolvedAdhName) {
+        if (!admin) {
+          resolvedAdhName = getMySenderDisplayName();
+        } else {
+          const dir = getKnownAdherentDirectory().find((m) => m.user_id === targetAdherentId);
+          resolvedAdhName = dir ? (dir.name || dir.email) : 'Adhérent';
+        }
+      }
+
+      const payload = {
+        parcelle_id: parcelleId || null,
+        parcelle_label: parcelleLabel || null,
+        adherent_id: targetAdherentId,
+        adherent_name: resolvedAdhName,
+        sender_id: currentUser.id,
+        sender_role: admin ? 'admin' : 'adherent',
+        sender_name: getMySenderDisplayName(),
+        content: cleanText,
+        read_by_admin: admin,
+        read_by_adherent: !admin
+      };
+
+      const { error } = await supabaseClient.from('messages').insert(payload);
+      if (error) {
+        showToast(`Impossible d'envoyer le message : ${error.message}`, 'error');
+        return false;
+      }
+
+      await loadAllMessages();
+      if (!silentToast) showToast('Message envoyé.', 'success', 2200);
+      return true;
+    }
+
+    function formatShortDateTimeFr(iso) {
+      if (!iso) return '';
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return '';
+      return d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    }
+
+    function renderIlotMessagesBox(parcel) {
+      const box = document.getElementById('ilot-messages-box');
+      const listEl = document.getElementById('ilot-messages-list');
+      const countEl = document.getElementById('ilot-messages-count');
+      if (!box || !listEl) return;
+
+      const ownerUid = parcel?.user_id || parcel?.applicant?.user_id || (isAdherent() && parcel?.isOwner ? currentUser?.id : null);
+      if (!parcel || parcel.isNewDraft || parcel.family !== 'adhesion' || (!isAdmin() && !parcel.isOwner) || !ownerUid) {
+        box.classList.add('hidden');
+        return;
+      }
+
+      box.classList.remove('hidden');
+      const msgs = allMessagesCache.filter((m) => m.parcelle_id === parcel.id);
+      if (countEl) countEl.textContent = `${msgs.length} message${msgs.length > 1 ? 's' : ''}`;
+
+      if (msgs.length === 0) {
+        listEl.innerHTML = '<p class="text-[11px] text-slate-500 italic">Aucun message sur cet îlot pour le moment.</p>';
+      } else {
+        listEl.innerHTML = msgs.map((m) => {
+          const fromAdmin = m.sender_role === 'admin';
+          return `
+            <div class="rounded-lg p-2 text-[11px] ${fromAdmin ? 'bg-amber-50 border border-amber-200' : 'bg-white border border-sky-200'}">
+              <div class="flex items-center justify-between gap-2 text-[10px] text-slate-500 mb-0.5">
+                <strong class="${fromAdmin ? 'text-amber-900' : 'text-emerald-800'}">${escapeHtml(fromAdmin ? `Équipe (${m.sender_name || 'Admin'})` : (m.sender_name || 'Adhérent'))}</strong>
+                <span>${escapeHtml(formatShortDateTimeFr(m.created_at))}</span>
+              </div>
+              <p class="text-slate-800 whitespace-pre-line">${escapeHtml(m.content)}</p>
+            </div>
+          `;
+        }).join('');
+        listEl.scrollTop = listEl.scrollHeight;
+      }
+
+      // Marquer comme lus les messages de cet îlot
+      const hasUnreadHere = isAdmin()
+        ? msgs.some((m) => !m.read_by_admin)
+        : msgs.some((m) => !m.read_by_adherent);
+      if (hasUnreadHere && supabaseClient) {
+        supabaseClient.rpc('mark_messages_read', { p_adherent_id: ownerUid, p_parcelle_id: parcel.id })
+          .then(() => loadAllMessages());
+      }
+    }
+
+    function openMessagesModal(preselectAdherentId = null) {
+      if (!currentUser) return;
+      openModal('modal-messages');
+      if (preselectAdherentId) activeMessageThreadAdherentId = preselectAdherentId;
+      renderMessagesModalContent();
+    }
+
+    function renderMessagesModalContent() {
+      const threadsCol = document.getElementById('msg-threads-col');
+      const threadsList = document.getElementById('msg-threads-list');
+      const headerTitle = document.getElementById('msg-active-thread-title');
+      const feedEl = document.getElementById('msg-active-feed');
+      const parcelPicker = document.getElementById('msg-parcel-select');
+      const newRecipientSel = document.getElementById('msg-admin-new-recipient');
+      if (!feedEl) return;
+
+      const admin = isAdmin();
+      threadsCol?.classList.toggle('hidden', !admin);
+
+      if (!admin) {
+        activeMessageThreadAdherentId = currentUser.id;
+        if (headerTitle) headerTitle.textContent = 'Mes échanges avec l’équipe CASDAR Carbonne';
+
+        // Liste des îlots de l'adhérent pour rattacher facultativement un message
+        if (parcelPicker) {
+          const ownActive = (adherentOwnParcels.length > 0 ? adherentOwnParcels : parcels)
+            .filter((p) => p && !p.deleted && (p.isOwner || p.user_id === currentUser.id));
+          parcelPicker.innerHTML = '<option value="">Message général (sans îlot précis)</option>' +
+            ownActive.map((p) => `<option value="${escapeHtml(p.id)}">Îlot : ${escapeHtml(p.commune || 'Parcelle')} (${escapeHtml(formatHa(p.surfaceHa))})</option>`).join('');
+          parcelPicker.classList.remove('hidden');
+        }
+      } else {
+        // Construction de la liste des conversations par Adhérent pour l'Admin
+        if (parcelPicker) parcelPicker.classList.add('hidden');
+        const directory = getKnownAdherentDirectory().filter((d) => d.role !== 'admin');
+
+        if (newRecipientSel) {
+          newRecipientSel.innerHTML = '<option value="">+ Nouveau fil avec un adhérent…</option>' +
+            directory.map((d) => `<option value="${escapeHtml(d.user_id)}">${escapeHtml(d.name)}${d.commune ? ` (${escapeHtml(d.commune)})` : ''}</option>`).join('');
+        }
+
+        const threadsMap = new Map();
+        allMessagesCache.forEach((m) => {
+          const existing = threadsMap.get(m.adherent_id) || {
+            adherent_id: m.adherent_id,
+            name: m.adherent_name || 'Adhérent',
+            unread: 0,
+            lastAt: m.created_at,
+            lastText: m.content
+          };
+          if (m.adherent_name) existing.name = m.adherent_name;
+          if (!m.read_by_admin) existing.unread += 1;
+          existing.lastAt = m.created_at;
+          existing.lastText = m.content;
+          threadsMap.set(m.adherent_id, existing);
+        });
+
+        // Enrichir le nom depuis l'annuaire
+        threadsMap.forEach((t) => {
+          const dir = directory.find((d) => d.user_id === t.adherent_id);
+          if (dir && dir.name) t.name = dir.name;
+        });
+
+        const threads = Array.from(threadsMap.values()).sort((a, b) => {
+          if ((b.unread > 0) !== (a.unread > 0)) return b.unread > 0 ? 1 : -1;
+          return String(b.lastAt || '').localeCompare(String(a.lastAt || ''));
+        });
+
+        if (!activeMessageThreadAdherentId && threads.length > 0) {
+          activeMessageThreadAdherentId = threads[0].adherent_id;
+        }
+
+        if (threadsList) {
+          if (threads.length === 0) {
+            threadsList.innerHTML = '<p class="p-3 text-[11px] text-slate-400 italic">Aucun échange enregistré. Choisissez un adhérent ci-dessus pour démarrer.</p>';
+          } else {
+            threadsList.innerHTML = threads.map((t) => {
+              const active = t.adherent_id === activeMessageThreadAdherentId;
+              return `
+                <button type="button" data-thread-uid="${escapeHtml(t.adherent_id)}"
+                  class="w-full text-left px-3 py-2.5 border-b border-slate-100 hover:bg-sky-50 transition flex items-start justify-between gap-2 ${active ? 'bg-sky-50 border-l-4 border-l-sky-600' : ''}">
+                  <div class="min-w-0">
+                    <p class="font-bold text-slate-800 truncate">${escapeHtml(t.name)}</p>
+                    <p class="text-[11px] text-slate-500 truncate">${escapeHtml(t.lastText || '')}</p>
+                  </div>
+                  <div class="flex flex-col items-end gap-1 shrink-0">
+                    <span class="text-[10px] text-slate-400">${escapeHtml(formatShortDateTimeFr(t.lastAt))}</span>
+                    ${t.unread > 0 ? `<span class="px-1.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold">${t.unread}</span>` : ''}
+                  </div>
+                </button>
+              `;
+            }).join('');
+
+            threadsList.querySelectorAll('[data-thread-uid]').forEach((btn) => {
+              btn.addEventListener('click', () => {
+                activeMessageThreadAdherentId = btn.getAttribute('data-thread-uid');
+                renderMessagesModalContent();
+              });
+            });
+          }
+        }
+
+        const activeDir = directory.find((d) => d.user_id === activeMessageThreadAdherentId);
+        const activeThread = threadsMap.get(activeMessageThreadAdherentId);
+        if (headerTitle) {
+          headerTitle.textContent = activeMessageThreadAdherentId
+            ? `Discussion avec ${activeDir?.name || activeThread?.name || 'Adhérent'}`
+            : 'Sélectionnez une discussion';
+        }
+      }
+
+      // Affichage des messages du fil sélectionné
+      if (!activeMessageThreadAdherentId) {
+        feedEl.innerHTML = '<p class="text-center text-slate-400 italic py-8">Sélectionnez un adhérent à gauche pour afficher ou démarrer une discussion.</p>';
+        return;
+      }
+
+      const threadMsgs = allMessagesCache.filter((m) => m.adherent_id === activeMessageThreadAdherentId);
+      if (threadMsgs.length === 0) {
+        feedEl.innerHTML = '<p class="text-center text-slate-400 italic py-8">Aucun message pour le moment. Écrivez ci-dessous pour démarrer l’échange.</p>';
+      } else {
+        feedEl.innerHTML = threadMsgs.map((m) => {
+          const isMe = (admin && m.sender_role === 'admin') || (!admin && m.sender_role === 'adherent');
+          const parcelBtn = m.parcelle_id
+            ? `<button type="button" onclick="focusParcelFromMessage('${escapeHtml(m.parcelle_id)}')"
+                 class="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-900/10 hover:bg-slate-900/20 text-[10px] font-bold">
+                 <i class="fa-solid fa-location-crosshairs"></i>
+                 <span>${escapeHtml(m.parcelle_label || 'Voir l’îlot sur la carte')}</span>
+               </button>`
+            : '';
+          return `
+            <div class="flex ${isMe ? 'justify-end' : 'justify-start'}">
+              <div class="max-w-[85%] rounded-2xl px-3.5 py-2 text-xs shadow-2xs ${isMe ? 'bg-sky-600 text-white' : 'bg-white border border-slate-200 text-slate-800'}">
+                <div class="flex items-center justify-between gap-3 text-[10px] ${isMe ? 'text-sky-100' : 'text-slate-400'} mb-0.5">
+                  <strong>${escapeHtml(m.sender_role === 'admin' ? `Équipe (${m.sender_name || 'Admin'})` : (m.sender_name || 'Adhérent'))}</strong>
+                  <span>${escapeHtml(formatShortDateTimeFr(m.created_at))}</span>
+                </div>
+                <p class="whitespace-pre-line leading-relaxed">${escapeHtml(m.content)}</p>
+                ${parcelBtn}
+              </div>
+            </div>
+          `;
+        }).join('');
+        feedEl.scrollTop = feedEl.scrollHeight;
+      }
+
+      // Marquer le fil ouvert comme lu
+      const needsMarkRead = admin
+        ? threadMsgs.some((m) => !m.read_by_admin)
+        : threadMsgs.some((m) => !m.read_by_adherent);
+      if (needsMarkRead && supabaseClient) {
+        supabaseClient.rpc('mark_messages_read', { p_adherent_id: activeMessageThreadAdherentId, p_parcelle_id: null })
+          .then(() => loadAllMessages());
+      }
+    }
+
+    window.focusParcelFromMessage = function focusParcelFromMessage(parcelId) {
+      const p = parcelsById.get(parcelId) || adherentOwnParcels.find((x) => x.id === parcelId);
+      if (!p || !p.geometry) {
+        showToast("Cet îlot n'est plus présent sur la carte active (vérifiez la corbeille ou l'historique).", 'warning');
+        return;
+      }
+      closeModal('modal-messages');
+      const layer = L.geoJSON(turf.feature(p.geometry));
+      const b = layer.getBounds();
+      if (b.isValid()) map.fitBounds(b, { maxZoom: 17, padding: [50, 50] });
+      if (typeof openIlotModalWithObject === 'function') openIlotModalWithObject(p);
+    };
+
+    // 5. HISTORIQUE / JOURNAL D'ACTIVITÉ ADMIN (MODIFS, CORBEILLE & SUPPRESSIONS DÉFINITIVES)
+    const AUDIT_ACTION_BADGES = {
+      creation: { label: 'Création', cls: 'bg-emerald-100 text-emerald-900 border-emerald-300' },
+      modification_fiche: { label: 'Fiche / Note', cls: 'bg-sky-100 text-sky-900 border-sky-300' },
+      changement_statut: { label: 'Statut', cls: 'bg-indigo-100 text-indigo-900 border-indigo-300' },
+      modification_limites: { label: 'Limites', cls: 'bg-amber-100 text-amber-900 border-amber-300' },
+      mise_corbeille: { label: 'Corbeille', cls: 'bg-orange-100 text-orange-900 border-orange-300' },
+      restauration: { label: 'Restauration', cls: 'bg-teal-100 text-teal-900 border-teal-300' },
+      suppression_definitive: { label: 'Supprimé définitif', cls: 'bg-red-100 text-red-900 border-red-300' }
+    };
+
+    let auditRowsCache = [];
+    let activeAuditFilter = 'all';
+
+    async function loadAndRenderIlotHistory(parcelId) {
+      const wrap = document.getElementById('ilot-history-details');
+      const listEl = document.getElementById('ilot-history-list');
+      if (!wrap || !listEl || !isAdmin() || !supabaseClient || !parcelId) return;
+
+      wrap.classList.remove('hidden');
+      listEl.innerHTML = '<p class="text-slate-400 italic">Chargement de l’historique…</p>';
+
+      try {
+        const { data, error } = await supabaseClient
+          .from('parcelles_historique')
+          .select('*')
+          .eq('parcelle_id', parcelId)
+          .order('created_at', { ascending: false })
+          .limit(25);
+        if (error) throw error;
+
+        if (!Array.isArray(data) || data.length === 0) {
+          listEl.innerHTML = '<p class="text-slate-400 italic">Aucune modification enregistrée depuis l’activation du journal.</p>';
+          return;
+        }
+
+        listEl.innerHTML = data.map((row) => {
+          const b = AUDIT_ACTION_BADGES[row.action] || { label: row.action, cls: 'bg-slate-100 text-slate-700 border-slate-300' };
+          return `
+            <div class="rounded-lg bg-white border border-slate-200 p-2 flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="px-1.5 py-0.2 rounded border text-[10px] font-bold ${b.cls}">${escapeHtml(b.label)}</span>
+                  <span class="font-semibold text-slate-800">${escapeHtml(row.summary || '')}</span>
+                </div>
+                <p class="text-[10px] text-slate-500 mt-0.5">${escapeHtml(formatShortDateTimeFr(row.created_at))} · par ${escapeHtml(row.actor_email || 'Utilisateur')}</p>
+              </div>
+              ${row.changes?.old_geometry ? `<button type="button" onclick='previewAuditGeometry(${JSON.stringify(row.changes.old_geometry)}, "Ancien contour avant modification")' class="px-2 py-1 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-[10px] shrink-0">Ancien contour</button>` : ''}
+            </div>
+          `;
+        }).join('');
+      } catch (_) {
+        listEl.innerHTML = '<p class="text-amber-700">Exécutez le script SQL Supabase pour activer la table parcelles_historique.</p>';
+      }
+    }
+
+    window.previewAuditGeometry = function previewAuditGeometry(geom, label = 'Contour historique') {
+      if (!geom || !map) return;
+      closeModal('modal-audit-log');
+      closeModal('modal-ilot');
+      if (auditPreviewLayer) {
+        searchHighlightLayerGroup?.removeLayer(auditPreviewLayer);
+        auditPreviewLayer = null;
+      }
+      auditPreviewLayer = L.geoJSON(turf.feature(geom), {
+        pane: 'selectionPane',
+        style: {
+          color: '#f59e0b',
+          weight: 3.5,
+          dashArray: '8, 5',
+          fillColor: '#fbbf24',
+          fillOpacity: 0.25
+        }
+      }).addTo(searchHighlightLayerGroup);
+
+      const b = auditPreviewLayer.getBounds();
+      if (b.isValid()) map.fitBounds(b, { maxZoom: 17, padding: [55, 55] });
+
+      const c = getGeometryCenterLatLng(geom);
+      if (c) {
+        const html = buildDraggablePopupHtml(
+          `<i class="fa-solid fa-clock-rotate-left text-amber-400"></i><span>${escapeHtml(label)}</span>`,
+          `<div class="p-3 space-y-2 text-xs text-slate-700">
+             <p>Surface archivée : <strong>${formatHa(computeGeojsonAreaHa(geom))}</strong></p>
+             <button type="button" onclick="clearSearchHighlight()" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-semibold">Masquer cet aperçu</button>
+           </div>`
+        );
+        L.popup().setLatLng([c.lat, c.lng]).setContent(html).openOn(map);
+      }
+    };
+
+    async function openAuditLogModal() {
+      if (!isAdmin() || !supabaseClient) return;
+      openModal('modal-audit-log');
+      const listEl = document.getElementById('audit-log-list');
+      if (listEl) listEl.innerHTML = '<p class="text-center text-slate-400 py-8">Chargement du journal Supabase…</p>';
+
+      try {
+        const { data, error } = await supabaseClient
+          .from('parcelles_historique')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(250);
+        if (error) throw error;
+        auditRowsCache = Array.isArray(data) ? data : [];
+        renderAuditLogList();
+      } catch (err) {
+        if (listEl) {
+          listEl.innerHTML = `<div class="rounded-xl bg-amber-50 border border-amber-300 p-4 text-xs text-amber-900">
+            <strong>Table d'historique non trouvée :</strong> exécutez d'abord le script SQL dans l'onglet <em>SQL Editor</em> de Supabase (${escapeHtml(err.message || '')}).
+          </div>`;
+        }
+      }
+    }
+
+    function renderAuditLogList() {
+      const listEl = document.getElementById('audit-log-list');
+      const q = normalizeSearchText(document.getElementById('audit-search-input')?.value || '');
+      if (!listEl) return;
+
+      const filtered = auditRowsCache.filter((r) => {
+        if (activeAuditFilter === 'fiche' && !['modification_fiche', 'changement_statut', 'creation'].includes(r.action)) return false;
+        if (activeAuditFilter === 'limites' && r.action !== 'modification_limites') return false;
+        if (activeAuditFilter === 'deleted' && !['mise_corbeille', 'restauration', 'suppression_definitive'].includes(r.action)) return false;
+        if (!q) return true;
+        const hay = normalizeSearchText(`${r.commune || ''} ${r.actor_email || ''} ${r.summary || ''} ${r.parcelle_id || ''} ${r.changes?.new_note || ''}`);
+        return hay.includes(q);
+      });
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = '<p class="text-center text-slate-400 italic py-8">Aucun événement correspondant à ce filtre.</p>';
+        return;
+      }
+
+      listEl.innerHTML = filtered.map((r, idx) => {
+        const b = AUDIT_ACTION_BADGES[r.action] || { label: r.action, cls: 'bg-slate-100 text-slate-700 border-slate-300' };
+        const noteDiff = (r.changes?.new_note && r.changes.new_note !== r.changes.old_note)
+          ? `<p class="mt-1 rounded bg-sky-50 border border-sky-200 px-2 py-1 text-[11px] text-sky-950"><strong>Note :</strong> ${escapeHtml(r.changes.new_note)}</p>`
+          : '';
+        const hasGeom = Boolean(r.changes?.old_geometry || r.changes?.geometry);
+        return `
+          <div class="rounded-xl border border-slate-200 bg-white p-3 flex flex-wrap items-start justify-between gap-2">
+            <div class="space-y-0.5 min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="px-2 py-0.5 rounded border text-[10px] font-bold ${b.cls}">${escapeHtml(b.label)}</span>
+                ${r.commune ? `<strong class="text-slate-900">${escapeHtml(r.commune)}</strong>` : ''}
+                <span class="text-slate-700 font-medium">${escapeHtml(r.summary || '')}</span>
+              </div>
+              <p class="text-[11px] text-slate-500">
+                ${escapeHtml(formatShortDateTimeFr(r.created_at))} · Auteur : <strong>${escapeHtml(r.actor_email || 'Système')}</strong>
+                <span class="font-mono text-[10px] text-slate-400 ml-1">(${escapeHtml(r.parcelle_id)})</span>
+              </p>
+              ${noteDiff}
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              ${hasGeom ? `<button type="button" data-audit-preview-idx="${idx}" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-amber-100 text-slate-800 text-[11px] font-bold transition"><i class="fa-solid fa-location-crosshairs text-amber-600 mr-1"></i>Voir contour</button>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      listEl.querySelectorAll('[data-audit-preview-idx]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const row = filtered[Number(btn.getAttribute('data-audit-preview-idx'))];
+          if (!row) return;
+          const geom = row.changes?.old_geometry || row.changes?.geometry;
+          const label = row.changes?.old_geometry
+            ? `${row.commune || 'Îlot'} — Ancien contour (${row.old_surface_ha || 0} ha)`
+            : `${row.commune || 'Îlot'} — ${ AUDIT_ACTION_BADGES[row.action]?.label || row.action }`;
+          window.previewAuditGeometry(geom, label);
+        });
+      });
+    }
+
+    // 6. INITIALISATION DE L'INTERFACE MESSAGERIE, JOURNAL & ÉCOUTEURS
+    function initV8Features() {
+      installSmartCultureSelect('adh-form-culture');
+      installSmartCultureSelect('ilot-culture');
+
+      // Bouton "Messages" avec pastille rouge dans la barre supérieure
+      const sessionBox = document.getElementById('user-session-box');
+      const refBtn = document.getElementById('btn-my-profile') || document.getElementById('btn-logout');
+      if (sessionBox && refBtn && !document.getElementById('btn-open-messages')) {
+        const msgBtn = document.createElement('button');
+        msgBtn.id = 'btn-open-messages';
+        msgBtn.type = 'button';
+        msgBtn.title = 'Messagerie interne & notes parcellaires';
+        msgBtn.className = 'relative ml-1 px-2 py-1 rounded-md bg-slate-700 hover:bg-emerald-600 text-slate-200 hover:text-white text-[11px] font-semibold flex items-center gap-1 transition';
+        msgBtn.innerHTML = `
+          <i class="fa-solid fa-comments text-[11px]"></i>
+          <span class="hidden sm:inline">Messages</span>
+          <span id="messages-unread-badge" class="hidden -top-1.5 -right-1.5 absolute min-w-[17px] h-[17px] px-1 rounded-full bg-red-600 text-white text-[10px] font-extrabold flex items-center justify-center shadow">0</span>
+        `;
+        sessionBox.insertBefore(msgBtn, refBtn);
+        msgBtn.addEventListener('click', () => openMessagesModal());
+      }
+
+      // Bouton "Historique" dans Outils Équipe (Admin)
+      const adminGrid = document.querySelector('#admin-toolbar .grid.grid-cols-2');
+      if (adminGrid && !document.getElementById('btn-open-audit-log')) {
+        const histBtn = document.createElement('button');
+        histBtn.id = 'btn-open-audit-log';
+        histBtn.type = 'button';
+        histBtn.title = 'Voir l’historique des modifications, mises à la corbeille et suppressions définitives';
+        histBtn.className = 'col-span-2 px-2.5 py-2 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-500 text-amber-950 hover:text-slate-950 text-xs font-bold flex items-center justify-center gap-2 transition';
+        histBtn.innerHTML = '<i class="fa-solid fa-clock-rotate-left"></i><span>Journal des modifications &amp; suppressions</span>';
+        adminGrid.appendChild(histBtn);
+        histBtn.addEventListener('click', openAuditLogModal);
+      }
+
+      // Modale Messagerie interne
+      if (!document.getElementById('modal-messages')) {
+        const mWrap = document.createElement('div');
+        mWrap.id = 'modal-messages';
+        mWrap.className = 'hidden fixed inset-0 z-[2160] bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-4 select-text';
+        mWrap.innerHTML = `
+          <div class="w-full max-w-4xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col h-[82vh]">
+            <div class="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between shrink-0">
+              <div class="flex items-center gap-2.5">
+                <span class="w-8 h-8 rounded-xl bg-sky-600 flex items-center justify-center"><i class="fa-solid fa-comments text-sm"></i></span>
+                <div>
+                  <h3 class="text-sm font-extrabold">Messagerie interne CASDAR Carbonne</h3>
+                  <p class="text-[11px] text-slate-400">Notes d'îlots &amp; échanges directs (sans envoi Formspree)</p>
+                </div>
+              </div>
+              <button type="button" onclick="closeModal('modal-messages')" class="w-8 h-8 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="flex-1 flex min-h-0 divide-x divide-slate-200">
+              <div id="msg-threads-col" class="w-64 sm:w-72 flex flex-col bg-slate-50 shrink-0">
+                <div class="p-2 border-b border-slate-200">
+                  <select id="msg-admin-new-recipient" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold outline-none"></select>
+                </div>
+                <div id="msg-threads-list" class="flex-1 overflow-y-auto"></div>
+              </div>
+              <div class="flex-1 flex flex-col min-w-0 bg-slate-50/40">
+                <div class="px-4 py-2.5 bg-white border-b border-slate-200 font-extrabold text-xs text-slate-800" id="msg-active-thread-title">Discussion</div>
+                <div id="msg-active-feed" class="flex-1 overflow-y-auto p-4 space-y-2.5"></div>
+                <form id="form-send-internal-msg" class="p-3 bg-white border-t border-slate-200 space-y-2">
+                  <select id="msg-parcel-select" class="hidden w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-slate-50 text-xs font-medium outline-none"></select>
+                  <div class="flex items-center gap-2">
+                    <input id="msg-input-text" type="text" required placeholder="Écrire un message…"
+                      class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:border-sky-600" />
+                    <button type="submit" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold flex items-center gap-1.5 shrink-0 transition">
+                      <i class="fa-solid fa-paper-plane"></i><span>Envoyer</span>
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </div>
+        `;
+        document.body.appendChild(mWrap);
+
+        document.getElementById('msg-admin-new-recipient')?.addEventListener('change', (ev) => {
+          const uid = ev.target.value;
+          if (!uid) return;
+          activeMessageThreadAdherentId = uid;
+          ev.target.value = '';
+          renderMessagesModalContent();
+        });
+
+        document.getElementById('form-send-internal-msg')?.addEventListener('submit', async (ev) => {
+          ev.preventDefault();
+          const input = document.getElementById('msg-input-text');
+          const parcelSel = document.getElementById('msg-parcel-select');
+          const pid = !isAdmin() && parcelSel ? parcelSel.value : '';
+          const pObj = pid ? (parcelsById.get(pid) || adherentOwnParcels.find((x) => x.id === pid)) : null;
+          const ok = await sendInternalMessage({
+            parcelleId: pid || null,
+            parcelleLabel: pObj ? `${pObj.commune || 'Îlot'} · ${formatHa(pObj.surfaceHa)}` : null,
+            adherentId: activeMessageThreadAdherentId,
+            content: input?.value || ''
+          });
+          if (ok && input) {
+            input.value = '';
+            renderMessagesModalContent();
+          }
+        });
+      }
+
+      // Modale Journal d'historique Admin
+      if (!document.getElementById('modal-audit-log')) {
+        const aWrap = document.createElement('div');
+        aWrap.id = 'modal-audit-log';
+        aWrap.className = 'hidden fixed inset-0 z-[2160] bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-4 select-text';
+        aWrap.innerHTML = `
+          <div class="w-full max-w-4xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[88vh]">
+            <div class="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between shrink-0">
+              <div class="flex items-center gap-2.5">
+                <span class="w-8 h-8 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center"><i class="fa-solid fa-clock-rotate-left text-sm"></i></span>
+                <div>
+                  <h3 class="text-sm font-extrabold">Journal des modifications, corbeille &amp; suppressions</h3>
+                  <p class="text-[11px] text-slate-400">Suivi automatique de la table parcelles + nettoyage Prospection sous Adhésions validées</p>
+                </div>
+              </div>
+              <button type="button" onclick="closeModal('modal-audit-log')" class="w-8 h-8 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="p-3.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div class="flex flex-wrap items-center gap-1" id="audit-filter-tabs">
+                <button type="button" data-audit-tab="all" class="px-2.5 py-1 rounded-lg bg-slate-900 text-white font-bold">Tout</button>
+                <button type="button" data-audit-tab="fiche" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-slate-700 font-semibold">Fiche / Notes / Statut</button>
+                <button type="button" data-audit-tab="limites" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-slate-700 font-semibold">Limites</button>
+                <button type="button" data-audit-tab="deleted" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-red-700 font-semibold">Corbeille &amp; Supprimés</button>
+              </div>
+              <div class="flex items-center gap-2">
+                <input id="audit-search-input" type="text" placeholder="Filtrer commune, auteur, note…"
+                  class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs outline-none" />
+                <button id="btn-clean-validated-prospection" type="button"
+                  title="Découper ou supprimer les couches bleues de prospection restées sous des adhésions déjà validées ou opérationnelles"
+                  class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] flex items-center gap-1 transition">
+                  <i class="fa-solid fa-broom"></i><span>Nettoyer bleu sous validées</span>
+                </button>
+              </div>
+            </div>
+            <div id="audit-log-list" class="p-4 overflow-y-auto space-y-2 flex-1 bg-slate-50/50 text-xs"></div>
+          </div>
+        `;
+        document.body.appendChild(aWrap);
+
+        aWrap.querySelectorAll('[data-audit-tab]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            activeAuditFilter = btn.getAttribute('data-audit-tab') || 'all';
+            aWrap.querySelectorAll('[data-audit-tab]').forEach((b) => {
+              const on = b === btn;
+              b.className = on
+                ? 'px-2.5 py-1 rounded-lg bg-slate-900 text-white font-bold'
+                : 'px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-slate-700 font-semibold';
+            });
+            renderAuditLogList();
+          });
+        });
+
+        document.getElementById('audit-search-input')?.addEventListener('input', renderAuditLogList);
+
+        document.getElementById('btn-clean-validated-prospection')?.addEventListener('click', async () => {
+          const alreadyValidated = (parcels || []).filter(
+            (p) => !p.deleted && ['adhesion_validee', 'operationnel'].includes(p.status) && p.geometry
+          );
+          if (alreadyValidated.length === 0) {
+            showToast('Aucun îlot en Adhésion validée ou Opérationnel à traiter.', 'info');
+            return;
+          }
+          setMapStatusPill('Nettoyage des couches Prospection sous les adhésions validées…', true);
+          const count = await reconcileProspectionUnderValidatedAdhesion(alreadyValidated);
+          setMapStatusPill('');
+          showToast(
+            count > 0
+              ? `${count} îlot(s) de prospection découpé(s) ou retiré(s) sous vos adhésions validées.`
+              : 'Aucune couche de prospection superposée restante.',
+            'success'
+          );
+          if (count > 0) await fetchParcelsFromCloud(true);
+        });
+      }
+
+      // Envoi rapide d'un message depuis la Fiche Îlot
+      document.getElementById('btn-ilot-quick-msg-send')?.addEventListener('click', async () => {
+        const input = document.getElementById('ilot-quick-msg-input');
+        const ilotId = (document.getElementById('ilot-id')?.value || '').trim();
+        const parcel = parcelsById.get(ilotId) || adherentOwnParcels.find((p) => p.id === ilotId);
+        if (!parcel || !input || !input.value.trim()) return;
+        const ownerUid = parcel.user_id || parcel.applicant?.user_id || (isAdherent() ? currentUser?.id : null);
+        const ok = await sendInternalMessage({
+          parcelleId: parcel.id,
+          parcelleLabel: `${parcel.commune || 'Îlot'} · ${formatHa(parcel.surfaceHa)}`,
+          adherentId: ownerUid,
+          adherentName: parcel.applicant?.name || '',
+          content: input.value
+        });
+        if (ok) {
+          input.value = '';
+          renderIlotMessagesBox(parcel);
+        }
+      });
+
+      // Verrouillage automatique à chaque ouverture de #modal-ilot
+      const ilotModalEl = document.getElementById('modal-ilot');
+      if (ilotModalEl) {
+        new MutationObserver(() => {
+          if (!ilotModalEl.classList.contains('hidden')) {
+            applyIlotModalRoleLocks();
+          }
+        }).observe(ilotModalEl, { attributes: true, attributeFilter: ['class'] });
+      }
+
+      // Interception de l'enregistrement Fiche Îlot côté Adhérent (maintien du statut + alerte messagerie si note)
+      document.getElementById('form-ilot')?.addEventListener('submit', handleAdherentIlotSaveCapture, true);
+
+      // Si une demande d'adhésion initiale comporte une note, l'ajouter aussi dans la messagerie interne
+      document.getElementById('form-adhesion')?.addEventListener('submit', () => {
+        pendingAdhesionFormNote = (document.getElementById('adh-form-note')?.value || '').trim();
+        if (!pendingAdhesionFormNote || !currentUser) return;
+        const noteCopy = pendingAdhesionFormNote;
+        setTimeout(async () => {
+          const newest = (adherentOwnParcels.length > 0 ? adherentOwnParcels : parcels)
+            .filter((p) => p && !p.deleted && p.user_id === currentUser?.id && p.note === noteCopy)
+            .sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')))[0];
+          if (newest && !allMessagesCache.some((m) => m.parcelle_id === newest.id)) {
+            await sendInternalMessage({
+              parcelleId: newest.id,
+              parcelleLabel: `${newest.commune || 'Demande'} · ${formatHa(newest.surfaceHa)}`,
+              adherentId: currentUser.id,
+              content: `📝 Note lors de la demande : ${noteCopy}`,
+              silentToast: true
+            });
+          }
+        }, 1800);
+      }, true);
+
+      // Validation en lot Admin -> nettoyage automatique de la prospection dessous
+      document.getElementById('btn-batch-apply-status')?.addEventListener('click', () => {
+        if (!isAdmin()) return;
+        const st = document.getElementById('batch-target-status')?.value || '';
+        if (['adhesion_validee', 'operationnel'].includes(st) && batchSelectedIds.size > 0) {
+          pendingBatchValidationIds = new Set(batchSelectedIds);
+          setTimeout(async () => {
+            const list = Array.from(pendingBatchValidationIds)
+              .map((id) => parcelsById.get(id))
+              .filter(Boolean);
+            pendingBatchValidationIds.clear();
+            const n = await reconcileProspectionUnderValidatedAdhesion(list);
+            if (n > 0) await fetchParcelsFromCloud(true);
+          }, 1400);
+        }
+      }, true);
+
+      // Temps réel et chargement des messages à l'ouverture de session
+      const bindMessagesRealtime = () => {
+        if (!supabaseClient) return;
+        supabaseClient.auth.onAuthStateChange((_ev, session) => {
+          if (session?.user) setTimeout(loadAllMessages, 400);
+          else {
+            allMessagesCache = [];
+            updateUnreadMessagesBadge();
+          }
+        });
+        if (currentUser) loadAllMessages();
+
+        if (!messagesRealtimeChannel) {
+          messagesRealtimeChannel = supabaseClient
+            .channel('casdar-messages-sync')
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, () => {
+              loadAllMessages().then(() => {
+                if (!document.getElementById('modal-messages')?.classList.contains('hidden')) {
+                  renderMessagesModalContent();
+                }
+              });
+            })
+            .subscribe();
+        }
+      };
+
+      setTimeout(bindMessagesRealtime, 600);
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initV8Features);
+    } else {
+      initV8Features();
     }
   </script>
 </body>
