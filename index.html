@@ -1773,31 +1773,31 @@
       a_verifier: {
         label: 'À vérifier',
         family: 'prospection',
-        color: '#38bdf8',
-        stroke: '#0284c7',
-        badgeBg: 'bg-sky-100 text-sky-900 border-sky-300',
-        defaultOpacity: 0.45
+        color: '#facc15', // Jaune
+        stroke: '#ca8a04',
+        badgeBg: 'bg-yellow-100 text-yellow-900 border-yellow-400',
+        defaultOpacity: 0.52
       },
       valide: {
-        label: 'Valide',
+        label: 'Validée',
         family: 'prospection',
-        color: '#2563eb',
-        stroke: '#1e40af',
-        badgeBg: 'bg-blue-100 text-blue-900 border-blue-300',
-        defaultOpacity: 0.50
+        color: '#38bdf8', // Bleu clair
+        stroke: '#0284c7',
+        badgeBg: 'bg-sky-100 text-sky-900 border-sky-300',
+        defaultOpacity: 0.52
       },
       ecartee: {
         label: 'Écartée',
         family: 'prospection',
-        color: '#64748b',
-        stroke: '#334155',
-        badgeBg: 'bg-slate-200 text-slate-700 border-slate-300',
-        defaultOpacity: 0.35
+        color: '#f97316', // Orange
+        stroke: '#c2410c',
+        badgeBg: 'bg-orange-100 text-orange-900 border-orange-300',
+        defaultOpacity: 0.50
       },
       interdiction: {
         label: 'Interdiction — Vol drone',
         family: 'prospection',
-        color: '#ef4444',
+        color: '#ef4444', // Rouge
         stroke: '#b91c1c',
         badgeBg: 'bg-red-100 text-red-800 border-red-300',
         defaultOpacity: 0.55
@@ -1805,25 +1805,25 @@
       demande_adhesion: {
         label: "Demande d'adhésion",
         family: 'adhesion',
-        color: '#4ade80',
-        stroke: '#16a34a',
-        badgeBg: 'bg-green-100 text-green-900 border-green-300',
-        defaultOpacity: 0.55
+        color: '#166534', // Vert foncé
+        stroke: '#052e16',
+        badgeBg: 'bg-green-800 text-white border-green-950',
+        defaultOpacity: 0.62
       },
       adhesion_validee: {
         label: 'Adhésion validée',
         family: 'adhesion',
-        color: '#10b981',
-        stroke: '#047857',
-        badgeBg: 'bg-emerald-100 text-emerald-900 border-emerald-300',
-        defaultOpacity: 0.58
+        color: '#4ade80', // Vert clair
+        stroke: '#16a34a',
+        badgeBg: 'bg-green-100 text-green-900 border-green-400',
+        defaultOpacity: 0.55
       },
       operationnel: {
-        label: 'Opérationnel',
+        label: 'Opérationnelle',
         family: 'adhesion',
-        color: '#15803d',
-        stroke: '#14532d',
-        badgeBg: 'bg-emerald-200 text-emerald-950 border-emerald-500',
+        color: '#1e40af', // Bleu foncé
+        stroke: '#172554',
+        badgeBg: 'bg-blue-900 text-white border-blue-950',
         defaultOpacity: 0.65
       }
     };
@@ -8202,15 +8202,15 @@
       }
     }
 
-    window.moveParcelToTrash = async function moveParcelToTrash(parcelId) {
+window.moveParcelToTrash = async function moveParcelToTrash(parcelId) {
       const parcel = parcelsById.get(parcelId) || adherentOwnParcels.find((x) => x.id === parcelId);
       if (!parcel || !canUserEditParcel(parcel)) return;
 
-      const wasValidatedAdh = parcel.family === 'adhesion' && ['adhesion_validee', 'operationnel'].includes(parcel.status);
+      const isAdhParcel = parcel.family === 'adhesion';
       const confirmed = await confirmDialog({
         title: 'Mettre cet îlot à la corbeille ?',
-        message: wasValidatedAdh
-          ? 'L’îlot sera déplacé dans la corbeille et son emprise sera remise en couche Prospection (« À vérifier ») sans vos coordonnées.'
+        message: isAdhParcel
+          ? 'L’îlot sera déplacé dans la corbeille et sa surface non couverte reviendra automatiquement en couche Prospection (« À vérifier ») sans vos coordonnées.'
           : 'L’îlot sera masqué de la carte active mais pourra être restauré depuis la corbeille.',
         confirmText: 'Mettre à la corbeille',
         danger: true
@@ -8224,15 +8224,16 @@
           .eq('id', parcelId);
         if (error) throw error;
 
-        if (wasValidatedAdh && typeof maybeReturnFullParcelToProspection === 'function') {
-          await maybeReturnFullParcelToProspection(parcel);
+        let returnedToProsp = false;
+        if (isAdhParcel && typeof maybeReturnFullParcelToProspection === 'function') {
+          returnedToProsp = await maybeReturnFullParcelToProspection(parcel);
         }
 
         closeModal('modal-ilot');
         map?.closePopup();
         showToast(
-          wasValidatedAdh
-            ? 'Îlot mis à la corbeille et surface reversée en Prospection (À vérifier).'
+          returnedToProsp
+            ? 'Îlot mis à la corbeille et surface remise en Prospection (À vérifier).'
             : 'Îlot déplacé dans la corbeille.',
           'info'
         );
@@ -8252,6 +8253,16 @@
           .update({ deleted: false, updated_at: new Date().toISOString() })
           .eq('id', parcelId);
         if (error) throw error;
+
+        // Si un Admin restaure une adhésion déjà validée ou opérationnelle, on retire la prospection recréée dessous
+        if (
+          isAdmin() &&
+          ['adhesion_validee', 'operationnel'].includes(parcel.status) &&
+          parcel.geometry &&
+          typeof reconcileProspectionUnderValidatedAdhesion === 'function'
+        ) {
+          await reconcileProspectionUnderValidatedAdhesion([{ id: parcel.id, geometry: parcel.geometry }]);
+        }
 
         closeModal('modal-ilot');
         showToast('Îlot restauré sur la carte.', 'success');
@@ -11570,17 +11581,258 @@
       }
     }
   // =========================================================================
-    // MODULE V9 : MENU RPG, VERROUILLAGE FICHE ADHÉRENT, DÉCOUPE PROSPECTION,
-    //             HISTORIQUE ADMIN & MESSAGERIE INTERNE (SANS FORMSPREE)
+    // MODULE V8.1 : MENU RPG, SYNC TÉLÉPHONE -> PROFIL, SURBRILLANCE SURVOL,
+    //               RETOUR PROSPECTION CORBEILLE, HISTORIQUE & MESSAGERIE
     // =========================================================================
     let allMessagesCache = [];
     let activeMessageThreadAdherentId = null;
     let messagesRealtimeChannel = null;
-    let auditPreviewLayer = null;
+    let auditPreviewLayers = [];
     let pendingBatchValidationIds = new Set();
     let pendingAdhesionFormNote = '';
 
-    // 1. MENU DÉROULANT INTELLIGENT POUR LA CULTURE RPG (FORMAT B)
+    // 0. HARMONISATION DES LIBELLÉS & OPACITÉS AVEC LA NOUVELLE PALETTE 7 COULEURS
+    function refreshPaletteLabelsAndHoverCss() {
+      const themeEl = document.getElementById('casdar-v7-theme');
+      if (themeEl) {
+        themeEl.textContent = `
+          :root {
+            --status-a_verifier: ${STATUS_CONFIG.a_verifier.color};
+            --status-valide: ${STATUS_CONFIG.valide.color};
+            --status-ecartee: ${STATUS_CONFIG.ecartee.color};
+            --status-interdiction: ${STATUS_CONFIG.interdiction.color};
+            --status-demande_adhesion: ${STATUS_CONFIG.demande_adhesion.color};
+            --status-adhesion_validee: ${STATUS_CONFIG.adhesion_validee.color};
+            --status-operationnel: ${STATUS_CONFIG.operationnel.color};
+          }
+          .vertex-handle { border-color: #10b981 !important; }
+          .couloir-waypoint-handle {
+            width: 14px !important; height: 14px !important;
+            margin-left: -7px !important; margin-top: -7px !important;
+            border-radius: 9999px; background: #f59e0b; border: 2.5px solid #ffffff;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.5); cursor: grab;
+          }
+          path.casdar-parcel-hovered {
+            filter: drop-shadow(0 0 3px rgba(15, 23, 42, 0.92));
+          }
+        `;
+      }
+
+      // Retrait des mentions "(Bleu)" et "(Vert)" et rafraîchissement des pastilles dans le panneau d'opacité
+      const opacityPanel = document.getElementById('status-opacity-panel');
+      if (opacityPanel) {
+        opacityPanel.querySelectorAll('p').forEach((p) => {
+          if (p.textContent.includes('Prospection')) p.textContent = 'Prospection';
+          if (p.textContent.includes('Adhésion')) p.textContent = 'Adhésion';
+        });
+        opacityPanel.querySelectorAll('input[data-status-opacity]').forEach((slider) => {
+          const key = slider.getAttribute('data-status-opacity');
+          const dot = slider.parentElement?.querySelector('span.rounded-full');
+          if (dot && STATUS_CONFIG[key]) dot.style.background = STATUS_CONFIG[key].color;
+        });
+      }
+
+      if (statusOpacities && statusOpacities.ecartee < 0.45) {
+        statusOpacities.ecartee = 0.50;
+      }
+    }
+
+    // 1. SURBRILLANCE DES CONTOURS DE PARCELLES AU PASSAGE DE LA SOURIS (ZÉRO FLUX RÉSEAU)
+    function attachHoverHighlightToLayer(layer) {
+      if (!layer) return;
+      if (typeof layer.eachLayer === 'function') {
+        layer.eachLayer((child) => attachHoverHighlightToLayer(child));
+        return;
+      }
+      if (typeof layer.setStyle !== 'function' || layer._casdarHoverBound) return;
+      layer._casdarHoverBound = true;
+
+      layer.on('mouseover', () => {
+        if (layer._isHovered) return;
+        layer._preHoverStyle = {
+          color: layer.options.color,
+          weight: layer.options.weight,
+          opacity: layer.options.opacity,
+          fillOpacity: layer.options.fillOpacity,
+          dashArray: layer.options.dashArray || null
+        };
+        layer._isHovered = true;
+        layer.setStyle({
+          color: '#ffffff',
+          weight: Math.max(4.5, (Number(layer.options.weight) || 2) + 2.5),
+          opacity: 1,
+          fillOpacity: Math.min(0.85, (Number(layer.options.fillOpacity) || 0.5) + 0.16)
+        });
+        const el = typeof layer.getElement === 'function' ? layer.getElement() : null;
+        if (el) el.classList.add('casdar-parcel-hovered');
+        if (typeof layer.bringToFront === 'function') {
+          try { layer.bringToFront(); } catch (_) { /* ignore */ }
+        }
+      });
+
+      layer.on('mouseout', () => {
+        if (!layer._isHovered || !layer._preHoverStyle) return;
+        layer._isHovered = false;
+        const el = typeof layer.getElement === 'function' ? layer.getElement() : null;
+        if (el) el.classList.remove('casdar-parcel-hovered');
+        if (currentTool !== 'merge') {
+          try { layer.setStyle(layer._preHoverStyle); } catch (_) { /* ignore */ }
+        }
+      });
+    }
+
+    function initParcelHoverHighlight() {
+      [prospectionLayerGroup, interdictionLayerGroup, adhesionLayerGroup].forEach((fg) => {
+        if (!fg || fg._casdarHoverGroupBound) return;
+        fg._casdarHoverGroupBound = true;
+        fg.eachLayer((l) => attachHoverHighlightToLayer(l));
+        fg.on('layeradd', (ev) => attachHoverHighlightToLayer(ev.layer));
+      });
+    }
+
+    // 2. DÉTECTION & SYNCHRONISATION DU TÉLÉPHONE / COORDONNÉES VERS « MON PROFIL » LORS D'UNE DEMANDE D'ADHÉSION
+    function getSavedAdherentCoordsSnapshot() {
+      const meta = currentUser?.user_metadata || {};
+      return {
+        prenom: String(currentProfil?.prenom || meta.prenom || '').trim(),
+        nom: String(currentProfil?.nom || meta.nom || '').trim(),
+        exploitation: String(currentProfil?.exploitation || meta.exploitation || '').trim(),
+        phone: String(currentProfil?.telephone || meta.telephone || '').trim()
+      };
+    }
+
+    function detectAdhesionFormProfileChanges() {
+      if (!isAdherent() || !currentUser) return { changed: false, phoneChanged: false };
+      const saved = getSavedAdherentCoordsSnapshot();
+      const fPrenom = String(document.getElementById('adh-form-prenom')?.value || '').trim();
+      const fNom = String(document.getElementById('adh-form-nom')?.value || '').trim();
+      const fExpl = String(document.getElementById('adh-form-exploitation')?.value || '').trim();
+      const fPhone = String(document.getElementById('adh-form-phone')?.value || '').trim();
+
+      const savedDigits = saved.phone.replace(/\D/g, '');
+      const formDigits = fPhone.replace(/\D/g, '');
+      const phoneChanged = Boolean(formDigits && formDigits !== savedDigits);
+      const identityChanged =
+        (fPrenom && fPrenom !== saved.prenom) ||
+        (fNom && fNom !== saved.nom) ||
+        (fExpl !== saved.exploitation);
+
+      return {
+        changed: phoneChanged || identityChanged,
+        phoneChanged,
+        values: { prenom: fPrenom, nom: fNom, exploitation: fExpl, telephone: fPhone }
+      };
+    }
+
+    function updateAdhesionProfileSyncBanner() {
+      const banner = document.getElementById('adh-profile-sync-notice');
+      if (!banner) return;
+      const diff = detectAdhesionFormProfileChanges();
+      if (!diff.changed) {
+        banner.classList.add('hidden');
+        return;
+      }
+      banner.innerHTML = `
+        <i class="fa-solid fa-user-pen text-emerald-700 mt-0.5 shrink-0"></i>
+        <div>
+          <strong>Mise à jour automatique de votre fiche Profil :</strong>
+          ${diff.phoneChanged ? 'votre nouveau numéro de téléphone' : 'vos coordonnées modifiées'}
+          sera également enregistré dans <strong>Mon profil</strong> et répercuté sur vos autres îlots d'adhésion lors de l'envoi.
+        </div>
+      `;
+      banner.classList.remove('hidden');
+    }
+
+    async function syncProfileFromAdhesionFormValues({ prenom, nom, exploitation, telephone }) {
+      if (!supabaseClient || !currentUser || !isAdherent()) return;
+      const nowIso = new Date().toISOString();
+      const fullName = [prenom, nom].filter(Boolean).join(' ').trim();
+
+      try {
+        const { data: authData } = await supabaseClient.auth.updateUser({
+          data: {
+            ...(currentUser.user_metadata || {}),
+            prenom,
+            nom,
+            telephone,
+            exploitation
+          }
+        });
+        if (authData?.user) currentUser = authData.user;
+
+        await supabaseClient
+          .from('profils')
+          .update({
+            prenom: prenom || null,
+            nom: nom || null,
+            telephone: telephone || null,
+            exploitation: exploitation || null,
+            updated_at: nowIso
+          })
+          .eq('user_id', currentUser.id);
+
+        await supabaseClient
+          .from('adhesions_contacts')
+          .update({
+            prenom: prenom || null,
+            nom: nom || null,
+            name: fullName || null,
+            phone: telephone || null,
+            exploitation: exploitation || null,
+            updated_at: nowIso
+          })
+          .eq('user_id', currentUser.id);
+
+        if (currentProfil) {
+          currentProfil.prenom = prenom;
+          currentProfil.nom = nom;
+          currentProfil.telephone = telephone;
+          currentProfil.exploitation = exploitation;
+        }
+        applyRoleUI();
+        showToast('Votre fiche « Mon profil » a également été mise à jour avec vos nouvelles coordonnées.', 'info', 4800);
+      } catch (err) {
+        console.warn('Synchronisation automatique Mon profil depuis Demande adhésion :', err);
+      }
+    }
+
+    function initAdhesionFormProfileWatcher() {
+      const adhForm = document.getElementById('form-adhesion');
+      const phoneInput = document.getElementById('adh-form-phone');
+      if (!adhForm || !phoneInput) return;
+
+      if (!document.getElementById('adh-profile-sync-notice')) {
+        const notice = document.createElement('div');
+        notice.id = 'adh-profile-sync-notice';
+        notice.className = 'hidden rounded-xl bg-emerald-50 border border-emerald-300 p-2.5 text-[11px] text-emerald-950 flex items-start gap-2 leading-snug';
+        const phoneGrid = phoneInput.closest('.grid');
+        if (phoneGrid) phoneGrid.insertAdjacentElement('afterend', notice);
+      }
+
+      ['adh-form-prenom', 'adh-form-nom', 'adh-form-exploitation', 'adh-form-phone'].forEach((id) => {
+        document.getElementById(id)?.addEventListener('input', updateAdhesionProfileSyncBanner);
+      });
+
+      const adhModal = document.getElementById('modal-adhesion');
+      if (adhModal) {
+        new MutationObserver(() => {
+          if (!adhModal.classList.contains('hidden')) {
+            const emailEl = document.getElementById('adh-form-email');
+            if (emailEl) {
+              const lockMail = isAdherent() && Boolean(currentUser?.email);
+              emailEl.readOnly = lockMail;
+              emailEl.classList.toggle('bg-slate-100', lockMail);
+              emailEl.classList.toggle('text-slate-500', lockMail);
+              emailEl.classList.toggle('cursor-not-allowed', lockMail);
+              emailEl.title = lockMail ? 'Pour changer votre e-mail de connexion, utilisez le bouton Profil en haut à droite.' : '';
+            }
+            updateAdhesionProfileSyncBanner();
+          }
+        }).observe(adhModal, { attributes: true, attributeFilter: ['class'] });
+      }
+    }
+
+    // 3. MENU DÉROULANT INTELLIGENT POUR LA CULTURE RPG (FORMAT B)
     function populateRpgCultureSelect(selectEl) {
       if (!selectEl || selectEl.tagName !== 'SELECT') return;
       selectEl.innerHTML = '';
@@ -11665,7 +11917,7 @@
       sel._smartCultureInstalled = true;
     }
 
-    // 2. GESTION GÉOMÉTRIQUE PROSPECTION <-> ADHÉSION (POINTS 1, 3 & ANTI-DOUBLON RPG)
+    // 4. GESTION GÉOMÉTRIQUE PROSPECTION <-> ADHÉSION & RETOUR CORBEILLE
     function safeCleanDiffGeom(diffFeat, aggressive = false) {
       if (!diffFeat) return null;
       if (typeof cleanDifferenceGeometry === 'function') {
@@ -11674,7 +11926,6 @@
       return extractPureGeometry(diffFeat);
     }
 
-    // Déduit automatiquement les parcelles déjà engagées en Adhésion lorsqu'on clique sur un grand bloc RPG
     function clipOutExistingAdhesionsFromSelection(feature) {
       if (!feature || !feature.geometry || typeof turf === 'undefined') return feature;
       const activeAdhesions = (parcels || []).filter((p) => !p.deleted && p.family === 'adhesion' && p.geometry);
@@ -11726,7 +11977,6 @@
       };
     }
 
-    // Supprime ou découpe la couche bleue Prospection sous les îlots passant en Adhésion validée ou Opérationnel
     async function reconcileProspectionUnderValidatedAdhesion(validatedList) {
       if (!isAdmin() || !supabaseClient || !Array.isArray(validatedList) || validatedList.length === 0) return 0;
 
@@ -11757,21 +12007,19 @@
             }
             if (!turf.booleanIntersects(prospFeat, adhFeat)) continue;
             const inter = turf.intersect(prospFeat, adhFeat);
-            if (!inter || turf.area(inter) < 30) continue; // ignore simple contact de bordure < 30 m²
+            if (!inter || turf.area(inter) < 30) continue;
 
             const diff = turf.difference(prospFeat, adhFeat);
             const cleaned = safeCleanDiffGeom(diff, false);
             const remHa = cleaned ? computeGeojsonAreaHa(cleaned) : 0;
 
-            if (!cleaned || remHa < 0.05) {
-              // Recouvrement complet -> suppression de l'îlot bleu de prospection
+            if (!cleaned || remHa < 0.03) {
               const { error: delErr } = await supabaseClient.from('parcelles').delete().eq('id', prosp.id);
               if (!delErr) {
                 prosp._absorbedByValidation = true;
                 touchedCount += 1;
               }
             } else {
-              // Recouvrement partiel -> découpe de l'îlot bleu pour ne garder que la partie non engagée
               const simpRem = simplifyParcelGeometry(cleaned);
               const nextData = {
                 geometry: simpRem,
@@ -11804,8 +12052,8 @@
       return touchedCount;
     }
 
-    // Soustrait ce qui est déjà couvert par de la prospection active avant de recréer une zone en "À vérifier"
-    function subtractExistingActiveParcels(targetGeom, excludeParcelId = '') {
+    // Soustrait uniquement les parcelles actives ayant un vrai recouvrement surfacique (>= 25 m²)
+    function subtractExistingActiveParcels(targetGeom, excludeParcelId = '', minKeepHa = 0.005) {
       let workGeom = extractPureGeometry(targetGeom);
       if (!workGeom) return null;
 
@@ -11822,66 +12070,121 @@
           if (wb[2] < ob[0] || wb[0] > ob[2] || wb[3] < ob[1] || wb[1] > ob[3]) continue;
           if (!turf.booleanIntersects(wFeat, oFeat)) continue;
 
+          const inter = turf.intersect(wFeat, oFeat);
+          if (!inter || turf.area(inter) < 25) continue; // Ignore les simples contacts de bordure
+
           const diff = turf.difference(wFeat, oFeat);
-          const cleaned = safeCleanDiffGeom(diff, true);
-          if (!cleaned || computeGeojsonAreaHa(cleaned) < 0.05) return null;
+          const cleaned = safeCleanDiffGeom(diff, false);
+          if (!cleaned || computeGeojsonAreaHa(cleaned) < minKeepHa) return null;
           workGeom = simplifyParcelGeometry(cleaned);
         } catch (_) { /* ignore */ }
       }
-      return computeGeojsonAreaHa(workGeom) >= 0.05 ? workGeom : null;
+      return computeGeojsonAreaHa(workGeom) >= minKeepHa ? workGeom : null;
+    }
+
+    async function insertReturnedProspectionGeometry({ geometry, areaHa, commune = '', culture = '', cadastreRef = '', note = '' }) {
+      if (!supabaseClient || !geometry || areaHa < 0.005) return false;
+      const simp = simplifyParcelGeometry(geometry);
+      if (!simp) return false;
+
+      const { error } = await supabaseClient.rpc('return_geometry_to_prospection', {
+        p_geometry: simp,
+        p_surface_ha: areaHa,
+        p_commune: commune,
+        p_culture: culture,
+        p_cadastre_ref: cadastreRef,
+        p_note: note
+      });
+
+      if (!error) return true;
+      console.warn('RPC return_geometry_to_prospection :', error);
+
+      // Repli direct si connecté en Équipe (Admin)
+      if (isAdmin()) {
+        const dateStr = todayDateStr();
+        const fallbackRow = {
+          id: generateParcelId('ilot_ret'),
+          user_id: null,
+          status: 'a_verifier',
+          family: 'prospection',
+          deleted: false,
+          updated_at: new Date().toISOString(),
+          data: {
+            geometry: simp,
+            name: '.',
+            dateStr,
+            status: 'a_verifier',
+            family: 'prospection',
+            commune: commune || '',
+            cadastreRef: cadastreRef || '',
+            surfaceHa: Math.round(areaHa * 100) / 100,
+            culture: culture || '',
+            note: note || 'Remis en prospection après mise à la corbeille',
+            checklist: { acces: false, obstacle: false, aero: false }
+          }
+        };
+        const { error: insErr } = await supabaseClient.from('parcelles').insert(fallbackRow);
+        if (!insErr) return true;
+      }
+
+      showToast(`Retour en prospection bloqué côté Supabase (${error.message || 'exécutez le correctif SQL Étape 0'}).`, 'warning', 5500);
+      return false;
     }
 
     async function maybeReturnRemovedPieceToProspection(oldGeom, newGeom, sourceParcel) {
-      if (!supabaseClient || !oldGeom || !newGeom) return;
+      if (!supabaseClient || !oldGeom || !newGeom) return false;
       try {
         const diff = turf.difference(turf.feature(oldGeom), turf.feature(newGeom));
         const cleaned = safeCleanDiffGeom(diff, true);
-        if (!cleaned || computeGeojsonAreaHa(cleaned) < 0.05) return;
+        if (!cleaned || computeGeojsonAreaHa(cleaned) < 0.03) return false;
 
-        const uncovered = subtractExistingActiveParcels(cleaned, sourceParcel?.id || '');
-        if (!uncovered) return;
+        const uncovered = subtractExistingActiveParcels(cleaned, sourceParcel?.id || '', 0.03);
+        if (!uncovered) return false;
 
         const areaHa = computeGeojsonAreaHa(uncovered);
-        if (areaHa < 0.05) return;
+        if (areaHa < 0.03) return false;
 
-        const { error } = await supabaseClient.rpc('return_geometry_to_prospection', {
-          p_geometry: simplifyParcelGeometry(uncovered),
-          p_surface_ha: areaHa,
-          p_commune: sourceParcel?.commune || '',
-          p_culture: sourceParcel?.culture || '',
-          p_cadastre_ref: '',
-          p_note: 'Parcelle retirée d’un îlot d’adhésion — remise en prospection à vérifier'
+        const ok = await insertReturnedProspectionGeometry({
+          geometry: uncovered,
+          areaHa,
+          commune: sourceParcel?.commune || '',
+          culture: sourceParcel?.culture || '',
+          cadastreRef: '',
+          note: 'Parcelle retirée d’un îlot d’adhésion — remise en prospection à vérifier'
         });
-        if (!error) {
+        if (ok) {
           showToast(`Zone retirée (${formatHa(areaHa)}) remise en Prospection « À vérifier ».`, 'info', 4500);
         }
+        return ok;
       } catch (err) {
         console.warn('Retour en prospection de la partie retirée ignoré :', err);
+        return false;
       }
     }
 
     async function maybeReturnFullParcelToProspection(parcel) {
-      if (!supabaseClient || !parcel?.geometry) return;
+      if (!supabaseClient || !parcel?.geometry) return false;
       try {
-        const uncovered = subtractExistingActiveParcels(parcel.geometry, parcel.id);
-        if (!uncovered) return;
+        const uncovered = subtractExistingActiveParcels(parcel.geometry, parcel.id, 0.005);
+        if (!uncovered) return false;
         const areaHa = computeGeojsonAreaHa(uncovered);
-        if (areaHa < 0.05) return;
+        if (areaHa < 0.005) return false;
 
-        await supabaseClient.rpc('return_geometry_to_prospection', {
-          p_geometry: simplifyParcelGeometry(uncovered),
-          p_surface_ha: areaHa,
-          p_commune: parcel.commune || '',
-          p_culture: parcel.culture || '',
-          p_cadastre_ref: parcel.cadastreRef || '',
-          p_note: 'Adhésion retirée — remise en prospection à vérifier'
+        return await insertReturnedProspectionGeometry({
+          geometry: uncovered,
+          areaHa,
+          commune: parcel.commune || '',
+          culture: parcel.culture || '',
+          cadastreRef: parcel.cadastreRef || '',
+          note: 'Adhésion mise à la corbeille — remise en prospection à vérifier'
         });
       } catch (err) {
         console.warn('Retour complet en prospection ignoré :', err);
+        return false;
       }
     }
 
-    // 3. VERROUILLAGE DE LA FICHE ÎLOT POUR L'ADHÉRENT & SAUVEGARDE SANS PERTE DE STATUT
+    // 5. VERROUILLAGE DE LA FICHE ÎLOT POUR L'ADHÉRENT & SAUVEGARDE SANS PERTE DE STATUT
     function applyIlotModalRoleLocks() {
       const adh = isAdherent();
       const admin = isAdmin();
@@ -11936,7 +12239,6 @@
         }
       });
 
-      // Chargement du fil de messages et de l'historique sur cet îlot
       renderIlotMessagesBox(parcel);
       if (admin && parcel && !parcel.isNewDraft) {
         loadAndRenderIlotHistory(parcel.id);
@@ -11946,7 +12248,7 @@
     }
 
     async function handleAdherentIlotSaveCapture(e) {
-      if (!isAdherent()) return; // Laisse l'Admin utiliser le traitement complet habituel
+      if (!isAdherent()) return;
       e.preventDefault();
       e.stopImmediatePropagation();
 
@@ -11979,7 +12281,6 @@
         );
         if (!ok) return;
 
-        // Si une note a été ajoutée ou modifiée, prévenir l'équipe via la messagerie interne (pastille rouge, sans Formspree)
         if (noteChanged) {
           await sendInternalMessage({
             parcelleId: parcel.id,
@@ -12004,7 +12305,7 @@
       }
     }
 
-    // 4. MESSAGERIE INTERNE (PASTILLE ROUGE EN HAUT À DROITE + FIL PAR ÎLOT)
+    // 6. MESSAGERIE INTERNE (PASTILLE ROUGE EN HAUT À DROITE + FIL PAR ÎLOT)
     function getMySenderDisplayName() {
       const full = [currentProfil?.prenom, currentProfil?.nom].filter(Boolean).join(' ').trim();
       return full || currentUser?.email || (isAdmin() ? 'Équipe CASDAR' : 'Adhérent');
@@ -12133,7 +12434,6 @@
         listEl.scrollTop = listEl.scrollHeight;
       }
 
-      // Marquer comme lus les messages de cet îlot
       const hasUnreadHere = isAdmin()
         ? msgs.some((m) => !m.read_by_admin)
         : msgs.some((m) => !m.read_by_adherent);
@@ -12166,7 +12466,6 @@
         activeMessageThreadAdherentId = currentUser.id;
         if (headerTitle) headerTitle.textContent = 'Mes échanges avec l’équipe CASDAR Carbonne';
 
-        // Liste des îlots de l'adhérent pour rattacher facultativement un message
         if (parcelPicker) {
           const ownActive = (adherentOwnParcels.length > 0 ? adherentOwnParcels : parcels)
             .filter((p) => p && !p.deleted && (p.isOwner || p.user_id === currentUser.id));
@@ -12175,7 +12474,6 @@
           parcelPicker.classList.remove('hidden');
         }
       } else {
-        // Construction de la liste des conversations par Adhérent pour l'Admin
         if (parcelPicker) parcelPicker.classList.add('hidden');
         const directory = getKnownAdherentDirectory().filter((d) => d.role !== 'admin');
 
@@ -12200,7 +12498,6 @@
           threadsMap.set(m.adherent_id, existing);
         });
 
-        // Enrichir le nom depuis l'annuaire
         threadsMap.forEach((t) => {
           const dir = directory.find((d) => d.user_id === t.adherent_id);
           if (dir && dir.name) t.name = dir.name;
@@ -12254,7 +12551,6 @@
         }
       }
 
-      // Affichage des messages du fil sélectionné
       if (!activeMessageThreadAdherentId) {
         feedEl.innerHTML = '<p class="text-center text-slate-400 italic py-8">Sélectionnez un adhérent à gauche pour afficher ou démarrer une discussion.</p>';
         return;
@@ -12289,7 +12585,6 @@
         feedEl.scrollTop = feedEl.scrollHeight;
       }
 
-      // Marquer le fil ouvert comme lu
       const needsMarkRead = admin
         ? threadMsgs.some((m) => !m.read_by_admin)
         : threadMsgs.some((m) => !m.read_by_adherent);
@@ -12312,7 +12607,7 @@
       if (typeof openIlotModalWithObject === 'function') openIlotModalWithObject(p);
     };
 
-    // 5. HISTORIQUE / JOURNAL D'ACTIVITÉ ADMIN (MODIFS, CORBEILLE & SUPPRESSIONS DÉFINITIVES)
+    // 7. HISTORIQUE / JOURNAL ADMIN + APERÇU DOUBLE CONTOUR (ACTUEL + ANCIEN, FERMETURE CROIX OK)
     const AUDIT_ACTION_BADGES = {
       creation: { label: 'Création', cls: 'bg-emerald-100 text-emerald-900 border-emerald-300' },
       modification_fiche: { label: 'Fiche / Note', cls: 'bg-sky-100 text-sky-900 border-sky-300' },
@@ -12325,6 +12620,112 @@
 
     let auditRowsCache = [];
     let activeAuditFilter = 'all';
+
+    window.clearAuditPreview = function clearAuditPreview() {
+      if (Array.isArray(auditPreviewLayers) && auditPreviewLayers.length > 0) {
+        auditPreviewLayers.forEach((l) => {
+          try { searchHighlightLayerGroup?.removeLayer(l); } catch (_) { /* ignore */ }
+        });
+        auditPreviewLayers = [];
+      }
+    };
+
+    const origClearSearchHighlight = window.clearSearchHighlight;
+    window.clearSearchHighlight = function patchedClearSearchHighlight() {
+      window.clearAuditPreview();
+      if (typeof origClearSearchHighlight === 'function') origClearSearchHighlight();
+    };
+
+    window.previewAuditGeometry = function previewAuditGeometry(oldGeom, label = 'Contour historique', parcelleId = '') {
+      if (!oldGeom || !map) return;
+      window.clearAuditPreview();
+      closeModal('modal-audit-log');
+      closeModal('modal-ilot');
+
+      const currentParcel = parcelleId
+        ? (parcelsById.get(parcelleId) || adherentOwnParcels.find((p) => p.id === parcelleId))
+        : null;
+      const currentGeom = (currentParcel && !currentParcel.deleted && currentParcel.geometry)
+        ? currentParcel.geometry
+        : null;
+
+      // 1. Contour actuel de la parcelle (trait plein cyan lumineux, non bloquant)
+      let currentLayer = null;
+      if (currentGeom) {
+        currentLayer = L.geoJSON(turf.feature(currentGeom), {
+          pane: 'selectionPane',
+          interactive: false,
+          style: {
+            color: '#06b6d4',
+            weight: 4,
+            opacity: 1,
+            fillOpacity: 0
+          }
+        }).addTo(searchHighlightLayerGroup);
+        auditPreviewLayers.push(currentLayer);
+      }
+
+      // 2. Ancien contour archivé (pointillés magenta vif, non bloquant : interactive: false)
+      const histLayer = L.geoJSON(turf.feature(oldGeom), {
+        pane: 'selectionPane',
+        interactive: false,
+        style: {
+          color: '#d946ef',
+          weight: 4,
+          dashArray: '8, 6',
+          fillColor: '#d946ef',
+          fillOpacity: 0.14
+        }
+      }).addTo(searchHighlightLayerGroup);
+      auditPreviewLayers.push(histLayer);
+
+      const combinedBounds = histLayer.getBounds();
+      if (currentLayer && currentLayer.getBounds().isValid()) {
+        combinedBounds.extend(currentLayer.getBounds());
+      }
+      if (combinedBounds.isValid()) {
+        map.fitBounds(combinedBounds, { maxZoom: 17, padding: [60, 60] });
+      }
+
+      const c = getGeometryCenterLatLng(oldGeom) || (currentGeom ? getGeometryCenterLatLng(currentGeom) : null);
+      if (c) {
+        const currentLegendHtml = currentGeom
+          ? `<div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
+               <span class="flex items-center gap-1.5 font-semibold text-slate-800">
+                 <span class="inline-block w-4 h-0 border-t-[3px] border-cyan-500"></span>
+                 <span>Contour actuel</span>
+               </span>
+               <strong>${formatHa(computeGeojsonAreaHa(currentGeom))}</strong>
+             </div>`
+          : `<p class="text-[11px] text-slate-400 italic pt-1 border-t border-slate-100">Îlot absent de la carte active (corbeille ou supprimé).</p>`;
+
+        const html = buildDraggablePopupHtml(
+          `<i class="fa-solid fa-clock-rotate-left text-fuchsia-400"></i><span>${escapeHtml(label)}</span>`,
+          `<div class="p-3 space-y-2 text-xs text-slate-700">
+             <div class="space-y-1.5 rounded-lg bg-slate-50 border border-slate-200 p-2">
+               <div class="flex items-center justify-between gap-2">
+                 <span class="flex items-center gap-1.5 font-semibold text-fuchsia-900">
+                   <span class="inline-block w-4 h-0 border-t-[3px] border-dashed border-fuchsia-500"></span>
+                   <span>Ancien contour archivé</span>
+                 </span>
+                 <strong>${formatHa(computeGeojsonAreaHa(oldGeom))}</strong>
+               </div>
+               ${currentLegendHtml}
+             </div>
+             <button type="button" onclick="clearSearchHighlight()"
+               class="w-full px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-semibold transition">
+               Masquer cet aperçu
+             </button>
+           </div>`
+        );
+        const popup = L.popup({ autoPan: true }).setLatLng([c.lat, c.lng]).setContent(html);
+        // Nettoyage automatique dès la fermeture de l'info-bulle (croix × ou clic ailleurs)
+        popup.on('remove', () => {
+          window.clearAuditPreview();
+        });
+        popup.openOn(map);
+      }
+    };
 
     async function loadAndRenderIlotHistory(parcelId) {
       const wrap = document.getElementById('ilot-history-details');
@@ -12348,7 +12749,7 @@
           return;
         }
 
-        listEl.innerHTML = data.map((row) => {
+        listEl.innerHTML = data.map((row, idx) => {
           const b = AUDIT_ACTION_BADGES[row.action] || { label: row.action, cls: 'bg-slate-100 text-slate-700 border-slate-300' };
           return `
             <div class="rounded-lg bg-white border border-slate-200 p-2 flex items-start justify-between gap-2">
@@ -12359,49 +12760,23 @@
                 </div>
                 <p class="text-[10px] text-slate-500 mt-0.5">${escapeHtml(formatShortDateTimeFr(row.created_at))} · par ${escapeHtml(row.actor_email || 'Utilisateur')}</p>
               </div>
-              ${row.changes?.old_geometry ? `<button type="button" onclick='previewAuditGeometry(${JSON.stringify(row.changes.old_geometry)}, "Ancien contour avant modification")' class="px-2 py-1 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-[10px] shrink-0">Ancien contour</button>` : ''}
+              ${row.changes?.old_geometry ? `<button type="button" data-ilot-hist-idx="${idx}" class="px-2 py-1 rounded bg-fuchsia-100 hover:bg-fuchsia-200 text-fuchsia-950 font-bold text-[10px] shrink-0">Comparer contours</button>` : ''}
             </div>
           `;
         }).join('');
+
+        listEl.querySelectorAll('[data-ilot-hist-idx]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const row = data[Number(btn.getAttribute('data-ilot-hist-idx'))];
+            if (row?.changes?.old_geometry) {
+              window.previewAuditGeometry(row.changes.old_geometry, 'Comparaison : ancien vs contour actuel', row.parcelle_id);
+            }
+          });
+        });
       } catch (_) {
         listEl.innerHTML = '<p class="text-amber-700">Exécutez le script SQL Supabase pour activer la table parcelles_historique.</p>';
       }
     }
-
-    window.previewAuditGeometry = function previewAuditGeometry(geom, label = 'Contour historique') {
-      if (!geom || !map) return;
-      closeModal('modal-audit-log');
-      closeModal('modal-ilot');
-      if (auditPreviewLayer) {
-        searchHighlightLayerGroup?.removeLayer(auditPreviewLayer);
-        auditPreviewLayer = null;
-      }
-      auditPreviewLayer = L.geoJSON(turf.feature(geom), {
-        pane: 'selectionPane',
-        style: {
-          color: '#f59e0b',
-          weight: 3.5,
-          dashArray: '8, 5',
-          fillColor: '#fbbf24',
-          fillOpacity: 0.25
-        }
-      }).addTo(searchHighlightLayerGroup);
-
-      const b = auditPreviewLayer.getBounds();
-      if (b.isValid()) map.fitBounds(b, { maxZoom: 17, padding: [55, 55] });
-
-      const c = getGeometryCenterLatLng(geom);
-      if (c) {
-        const html = buildDraggablePopupHtml(
-          `<i class="fa-solid fa-clock-rotate-left text-amber-400"></i><span>${escapeHtml(label)}</span>`,
-          `<div class="p-3 space-y-2 text-xs text-slate-700">
-             <p>Surface archivée : <strong>${formatHa(computeGeojsonAreaHa(geom))}</strong></p>
-             <button type="button" onclick="clearSearchHighlight()" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-semibold">Masquer cet aperçu</button>
-           </div>`
-        );
-        L.popup().setLatLng([c.lat, c.lng]).setContent(html).openOn(map);
-      }
-    };
 
     async function openAuditLogModal() {
       if (!isAdmin() || !supabaseClient) return;
@@ -12467,7 +12842,7 @@
               ${noteDiff}
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
-              ${hasGeom ? `<button type="button" data-audit-preview-idx="${idx}" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-amber-100 text-slate-800 text-[11px] font-bold transition"><i class="fa-solid fa-location-crosshairs text-amber-600 mr-1"></i>Voir contour</button>` : ''}
+              ${hasGeom ? `<button type="button" data-audit-preview-idx="${idx}" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-fuchsia-100 text-slate-800 text-[11px] font-bold transition"><i class="fa-solid fa-location-crosshairs text-fuchsia-600 mr-1"></i>Voir contour</button>` : ''}
             </div>
           </div>
         `;
@@ -12479,15 +12854,18 @@
           if (!row) return;
           const geom = row.changes?.old_geometry || row.changes?.geometry;
           const label = row.changes?.old_geometry
-            ? `${row.commune || 'Îlot'} — Ancien contour (${row.old_surface_ha || 0} ha)`
-            : `${row.commune || 'Îlot'} — ${ AUDIT_ACTION_BADGES[row.action]?.label || row.action }`;
-          window.previewAuditGeometry(geom, label);
+            ? `${row.commune || 'Îlot'} — Ancien vs Nouveau contour`
+            : `${row.commune || 'Îlot'} — ${AUDIT_ACTION_BADGES[row.action]?.label || row.action}`;
+          window.previewAuditGeometry(geom, label, row.parcelle_id);
         });
       });
     }
 
-    // 6. INITIALISATION DE L'INTERFACE MESSAGERIE, JOURNAL & ÉCOUTEURS
+    // 8. INITIALISATION COMPLÈTE V8.1
     function initV8Features() {
+      refreshPaletteLabelsAndHoverCss();
+      initParcelHoverHighlight();
+      initAdhesionFormProfileWatcher();
       installSmartCultureSelect('adh-form-culture');
       installSmartCultureSelect('ilot-culture');
 
@@ -12509,7 +12887,7 @@
         msgBtn.addEventListener('click', () => openMessagesModal());
       }
 
-      // Bouton "Historique" dans Outils Équipe (Admin)
+      // Bouton "Journal des modifications & suppressions" dans Outils Équipe
       const adminGrid = document.querySelector('#admin-toolbar .grid.grid-cols-2');
       if (adminGrid && !document.getElementById('btn-open-audit-log')) {
         const histBtn = document.createElement('button');
@@ -12592,7 +12970,7 @@
         });
       }
 
-      // Modale Journal d'historique Admin
+      // Modale Journal d'historique Admin (sans le mot "bleu" dans le bouton ni au survol)
       if (!document.getElementById('modal-audit-log')) {
         const aWrap = document.createElement('div');
         aWrap.id = 'modal-audit-log';
@@ -12620,9 +12998,9 @@
                 <input id="audit-search-input" type="text" placeholder="Filtrer commune, auteur, note…"
                   class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs outline-none" />
                 <button id="btn-clean-validated-prospection" type="button"
-                  title="Découper ou supprimer les couches bleues de prospection restées sous des adhésions déjà validées ou opérationnelles"
+                  title="Découper ou supprimer les couches de prospection restées sous des adhésions déjà validées ou opérationnelles"
                   class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] flex items-center gap-1 transition">
-                  <i class="fa-solid fa-broom"></i><span>Nettoyer bleu sous validées</span>
+                  <i class="fa-solid fa-broom"></i><span>Nettoyer prospection sous validées</span>
                 </button>
               </div>
             </div>
@@ -12687,7 +13065,6 @@
         }
       });
 
-      // Verrouillage automatique à chaque ouverture de #modal-ilot
       const ilotModalEl = document.getElementById('modal-ilot');
       if (ilotModalEl) {
         new MutationObserver(() => {
@@ -12697,11 +13074,24 @@
         }).observe(ilotModalEl, { attributes: true, attributeFilter: ['class'] });
       }
 
-      // Interception de l'enregistrement Fiche Îlot côté Adhérent (maintien du statut + alerte messagerie si note)
       document.getElementById('form-ilot')?.addEventListener('submit', handleAdherentIlotSaveCapture, true);
 
-      // Si une demande d'adhésion initiale comporte une note, l'ajouter aussi dans la messagerie interne
-      document.getElementById('form-adhesion')?.addEventListener('submit', () => {
+      // Envoi Demande d'adhésion : validation téléphone + synchro Mon profil si modifié + création message si note
+      document.getElementById('form-adhesion')?.addEventListener('submit', (ev) => {
+        if (isAdherent()) {
+          const phoneVal = String(document.getElementById('adh-form-phone')?.value || '').trim();
+          if (phoneVal.replace(/\D/g, '').length < 10) {
+            ev.preventDefault();
+            ev.stopImmediatePropagation();
+            showToast('Veuillez saisir un numéro de téléphone valide (10 chiffres minimum).', 'warning');
+            return;
+          }
+          const diff = detectAdhesionFormProfileChanges();
+          if (diff.changed) {
+            setTimeout(() => syncProfileFromAdhesionFormValues(diff.values), 350);
+          }
+        }
+
         pendingAdhesionFormNote = (document.getElementById('adh-form-note')?.value || '').trim();
         if (!pendingAdhesionFormNote || !currentUser) return;
         const noteCopy = pendingAdhesionFormNote;
@@ -12738,8 +13128,31 @@
         }
       }, true);
 
+      // Mise à la corbeille en lot Admin -> retour automatique en Prospection pour les îlots d'adhésion cochés
+      document.getElementById('btn-batch-trash')?.addEventListener('click', () => {
+        if (!isAdmin() || batchSelectedIds.size === 0) return;
+        const snapshotAdhesions = Array.from(batchSelectedIds)
+          .map((id) => parcelsById.get(id))
+          .filter((p) => p && !p.deleted && p.family === 'adhesion' && p.geometry)
+          .map((p) => JSON.parse(JSON.stringify(p)));
+
+        if (snapshotAdhesions.length === 0) return;
+        setTimeout(async () => {
+          let restoredCount = 0;
+          for (const snap of snapshotAdhesions) {
+            const current = parcelsById.get(snap.id);
+            if (!current || current.deleted) {
+              const ok = await maybeReturnFullParcelToProspection(snap);
+              if (ok) restoredCount += 1;
+            }
+          }
+          if (restoredCount > 0) await fetchParcelsFromCloud(true);
+        }, 1600);
+      }, true);
+
       // Temps réel et chargement des messages à l'ouverture de session
       const bindMessagesRealtime = () => {
+        initParcelHoverHighlight();
         if (!supabaseClient) return;
         supabaseClient.auth.onAuthStateChange((_ev, session) => {
           if (session?.user) setTimeout(loadAllMessages, 400);
