@@ -15022,6 +15022,230 @@ window.moveParcelToTrash = async function moveParcelToTrash(parcelId) {
         setTimeout(bindV11Hooks, 180);
       }
     })();
+
+// =========================================================================
+    // MODULE V12 : CORRECTIF DES ÉTIQUETTES SOURIS AU SURVOL DES PARCELLES
+    // =========================================================================
+    (function initCasdarV12TooltipFix() {
+      if (window._casdarV12TooltipApplied) return;
+      window._casdarV12TooltipApplied = true;
+
+      const HOVER_WEIGHT_PX = 3.5;
+      const openMapTooltips = new Set();
+      let activeHoveredLayer = null;
+      let pointerCheckRaf = null;
+
+      function closeTooltipOnLayerTree(layer) {
+        if (!layer) return;
+        try { layer.closeTooltip?.(); } catch (_) { /* ignore */ }
+        if (layer._eventParents && typeof layer._eventParents === 'object') {
+          Object.values(layer._eventParents).forEach((parent) => {
+            try { parent?.closeTooltip?.(); } catch (_) { /* ignore */ }
+          });
+        }
+      }
+
+      function resetHoveredLayerStyle(layer) {
+        if (!layer) return;
+        layer._isHovered = false;
+        const el = typeof layer.getElement === 'function' ? layer.getElement() : null;
+        if (el) el.classList.remove('casdar-parcel-hovered');
+        if (layer._casdarBaseStyle && currentTool !== 'merge') {
+          try { layer.setStyle(layer._casdarBaseStyle); } catch (_) { /* ignore */ }
+        }
+      }
+
+      function closeAllParcelTooltips() {
+        if (activeHoveredLayer) {
+          closeTooltipOnLayerTree(activeHoveredLayer);
+          resetHoveredLayerStyle(activeHoveredLayer);
+          activeHoveredLayer = null;
+        }
+        if (map) {
+          Array.from(openMapTooltips).forEach((tt) => {
+            try { map.closeTooltip(tt); } catch (_) { /* ignore */ }
+          });
+        }
+        openMapTooltips.clear();
+
+        [prospectionLayerGroup, interdictionLayerGroup, adhesionLayerGroup, selectionLayerGroup].forEach((fg) => {
+          if (!fg || typeof fg.eachLayer !== 'function') return;
+          fg.eachLayer((l) => closeTooltipOnLayerTree(l));
+        });
+
+        const tpPane = map ? map.getPane('tooltipPane') : null;
+        if (tpPane) {
+          tpPane.querySelectorAll('.ilot-map-tooltip').forEach((node) => node.remove());
+        }
+      }
+
+      window.purgeStuckMapTooltips = closeAllParcelTooltips;
+
+      function doesDomNodeBelongToSource(domNode, source) {
+        if (!domNode || !source) return false;
+        if (source._path === domNode || source._icon === domNode) return true;
+        if (source._icon && typeof source._icon.contains === 'function' && source._icon.contains(domNode)) return true;
+        if (typeof source.eachLayer === 'function') {
+          let found = false;
+          source.eachLayer((child) => {
+            if (!found && doesDomNodeBelongToSource(domNode, child)) found = true;
+          });
+          return found;
+        }
+        return false;
+      }
+
+      function safeAttachHoverHighlight(layer) {
+        if (!layer) return;
+        if (typeof layer.eachLayer === 'function') {
+          layer.eachLayer((child) => safeAttachHoverHighlight(child));
+          return;
+        }
+        if (typeof layer.setStyle !== 'function') return;
+
+        // Retirer uniquement nos anciens écouteurs sans toucher à ceux de Leaflet
+        if (layer._casdarV12OverFn) layer.off('mouseover', layer._casdarV12OverFn);
+        if (layer._casdarV12OutFn) layer.off('mouseout', layer._casdarV12OutFn);
+
+        layer._casdarHoverBound = true;
+        layer._casdarV10HoverBound = true;
+
+        const curCol = String(layer.options.color || '').toLowerCase();
+        const curWeight = Number(layer.options.weight) || 2;
+        if (!layer._casdarBaseStyle || (curCol !== '#ffffff' && curWeight <= 3)) {
+          layer._casdarBaseStyle = {
+            color: layer.options.color,
+            weight: curWeight <= 3 ? curWeight : 2,
+            opacity: layer.options.opacity ?? 1,
+            fillOpacity: layer.options.fillOpacity ?? 0.52,
+            dashArray: layer.options.dashArray || null
+          };
+        }
+
+        layer._casdarV12OverFn = () => {
+          if (activeHoveredLayer && activeHoveredLayer !== layer) {
+            closeTooltipOnLayerTree(activeHoveredLayer);
+            resetHoveredLayerStyle(activeHoveredLayer);
+          }
+          if (
+            !layer._isHovered &&
+            String(layer.options.color || '').toLowerCase() !== '#ffffff' &&
+            (Number(layer.options.weight) || 2) <= 3
+          ) {
+            layer._casdarBaseStyle = {
+              color: layer.options.color,
+              weight: Number(layer.options.weight) || 2,
+              opacity: layer.options.opacity ?? 1,
+              fillOpacity: layer.options.fillOpacity ?? 0.52,
+              dashArray: layer.options.dashArray || null
+            };
+          }
+
+          activeHoveredLayer = layer;
+          layer._isHovered = true;
+          const base = layer._casdarBaseStyle || { fillOpacity: 0.52 };
+          layer.setStyle({
+            color: '#ffffff',
+            weight: HOVER_WEIGHT_PX,
+            opacity: 1,
+            fillOpacity: Math.min(0.85, (Number(base.fillOpacity) || 0.52) + 0.15)
+          });
+          const el = typeof layer.getElement === 'function' ? layer.getElement() : null;
+          if (el) el.classList.add('casdar-parcel-hovered');
+        };
+
+        layer._casdarV12OutFn = () => {
+          closeTooltipOnLayerTree(layer);
+          resetHoveredLayerStyle(layer);
+          if (activeHoveredLayer === layer) activeHoveredLayer = null;
+        };
+
+        layer.on('mouseover', layer._casdarV12OverFn);
+        layer.on('mouseout', layer._casdarV12OutFn);
+        layer.on('click', layer._casdarV12OutFn);
+        layer.on('remove', layer._casdarV12OutFn);
+      }
+
+      attachHoverHighlightToLayer = safeAttachHoverHighlight;
+      window.attachHoverHighlightToLayer = safeAttachHoverHighlight;
+
+      function bindMapTooltipGuardian() {
+        if (!map || map._casdarV12GuardianBound) return;
+        map._casdarV12GuardianBound = true;
+
+        map.on('tooltipopen', (e) => {
+          const tt = e?.tooltip;
+          if (!tt) return;
+          Array.from(openMapTooltips).forEach((other) => {
+            if (other !== tt) {
+              try { map.closeTooltip(other); } catch (_) { /* ignore */ }
+              openMapTooltips.delete(other);
+            }
+          });
+          openMapTooltips.add(tt);
+        });
+
+        map.on('tooltipclose', (e) => {
+          if (e?.tooltip) openMapTooltips.delete(e.tooltip);
+        });
+
+        map.on('popupopen zoomstart dragstart movestart', closeAllParcelTooltips);
+
+        const mapEl = map.getContainer();
+        mapEl?.addEventListener('mouseleave', closeAllParcelTooltips);
+        window.addEventListener('blur', closeAllParcelTooltips);
+
+        document.addEventListener('pointermove', (ev) => {
+          if (openMapTooltips.size === 0 && !activeHoveredLayer) return;
+          if (pointerCheckRaf) return;
+
+          const target = ev.target;
+          pointerCheckRaf = requestAnimationFrame(() => {
+            pointerCheckRaf = null;
+            if (!target || !mapEl || !mapEl.contains(target)) {
+              closeAllParcelTooltips();
+              return;
+            }
+            if (target.closest?.('.leaflet-popup, .leaflet-control, #measure-toolbar, #presentation-banner')) {
+              closeAllParcelTooltips();
+              return;
+            }
+            const interactiveEl = target.classList?.contains('leaflet-interactive')
+              ? target
+              : target.closest?.('.leaflet-interactive');
+
+            if (!interactiveEl) {
+              closeAllParcelTooltips();
+              return;
+            }
+
+            if (activeHoveredLayer && activeHoveredLayer._path && activeHoveredLayer._path !== interactiveEl) {
+              closeTooltipOnLayerTree(activeHoveredLayer);
+              resetHoveredLayerStyle(activeHoveredLayer);
+              activeHoveredLayer = null;
+            }
+
+            Array.from(openMapTooltips).forEach((tt) => {
+              if (tt._source && !doesDomNodeBelongToSource(interactiveEl, tt._source)) {
+                try { map.closeTooltip(tt); } catch (_) { /* ignore */ }
+                openMapTooltips.delete(tt);
+              }
+            });
+          });
+        }, { passive: true });
+
+        [prospectionLayerGroup, interdictionLayerGroup, adhesionLayerGroup].forEach((fg) => {
+          if (!fg || typeof fg.eachLayer !== 'function') return;
+          fg.eachLayer((l) => safeAttachHoverHighlight(l));
+        });
+      }
+
+      if (document.readyState === 'loading') {
+        window.addEventListener('DOMContentLoaded', () => setTimeout(bindMapTooltipGuardian, 220));
+      } else {
+        setTimeout(bindMapTooltipGuardian, 220);
+      }
+    })();
   
   </script>
 </body>
