@@ -14802,6 +14802,226 @@ window.moveParcelToTrash = async function moveParcelToTrash(parcelId) {
         setTimeout(applyLateBindings, 140);
       }
     })();
+
+  // =========================================================================
+    // MODULE V11 : EXCLUSION DES ZONES ROUGES DRONE DU CALCUL DES SURFACES,
+    //              VRAIS HECTARES & DOSSIERS COMMUNES REFERMÉS PAR DÉFAUT
+    // =========================================================================
+    (function initCasdarV11Fixes() {
+      if (window._casdarV11RedZoneExcluded) return;
+      window._casdarV11RedZoneExcluded = true;
+
+      const v11OpenedCommunes = new Set();
+
+      // 1. Forcer surfaceHa = 0 sur les zones rouges drone (interdiction) et vérifier les ha sur le reste
+      if (typeof normalizeCloudParcelRow === 'function' && !normalizeCloudParcelRow._v11RedExcluded) {
+        const prevNormalize = normalizeCloudParcelRow;
+        normalizeCloudParcelRow = function v11PatchedNormalizeRow(row, contactsMap = null) {
+          const p = prevNormalize(row, contactsMap);
+          if (!p) return p;
+          if (p.status === 'interdiction') {
+            p.surfaceHa = 0;
+            return p;
+          }
+          if (p.geometry) {
+            const geomHa = computeGeojsonAreaHa(p.geometry);
+            if (geomHa > 0) {
+              const rawHa = Number(p.surfaceHa) || 0;
+              if (rawHa <= 0 || rawHa > geomHa * 1.20 || rawHa < geomHa * 0.80) {
+                p.surfaceHa = geomHa;
+              }
+            }
+          }
+          return p;
+        };
+        normalizeCloudParcelRow._v11RedExcluded = true;
+      }
+
+      if (typeof syncParcelToCloud === 'function' && !syncParcelToCloud._v11RedExcluded) {
+        const prevSync = syncParcelToCloud;
+        syncParcelToCloud = async function v11PatchedSyncParcel(parcel, contactInfo = null, options = {}) {
+          if (parcel) {
+            if (parcel.status === 'interdiction') {
+              parcel = { ...parcel, surfaceHa: 0 };
+            } else if (parcel.geometry) {
+              const geomHa = computeGeojsonAreaHa(parcel.geometry);
+              const rawHa = Number(parcel.surfaceHa) || 0;
+              if (geomHa > 0 && (rawHa <= 0 || rawHa > geomHa * 1.20 || rawHa < geomHa * 0.80)) {
+                parcel = { ...parcel, surfaceHa: geomHa };
+              }
+            }
+          }
+          return prevSync(parcel, contactInfo, options);
+        };
+        syncParcelToCloud._v11RedExcluded = true;
+      }
+
+      // 2. Exclure les polygones de zone rouge drone du compteur global Prospection (îlots ET hectares)
+      computeFallbackGlobalSurfaces = function v11ComputeFallbackGlobalSurfaces(parcelList) {
+        let prospCount = 0;
+        let prospHa = 0;
+        let adhCount = 0;
+        let adhHa = 0;
+        let trashCount = 0;
+
+        (parcelList || []).forEach((p) => {
+          if (!p) return;
+          if (p.deleted) {
+            trashCount += 1;
+            return;
+          }
+          if (p.status === 'interdiction') return; // Exclu du comptage et des surfaces
+
+          const ha = Number(p.surfaceHa) || 0;
+          if (p.family === 'adhesion') {
+            adhCount += 1;
+            adhHa += ha;
+          } else {
+            prospCount += 1;
+            prospHa += ha;
+          }
+        });
+
+        globalSurfaces = {
+          prospection: { count: prospCount, surface_ha: Math.round(prospHa * 100) / 100 },
+          adhesion: { count: adhCount, surface_ha: Math.round(adhHa * 100) / 100 },
+          corbeille_count: trashCount
+        };
+        updateGlobalSurfacesUI();
+      };
+
+      // 3. Refermer les répertoires de communes par défaut (Nom + Total ha hors zones rouges)
+      function formatAndCollapseCommuneDirectories() {
+        const container = document.getElementById('ilots-list-container');
+        if (!container || !uiState?.groupByCommune) return;
+
+        const detailsList = container.querySelectorAll('details');
+        if (!detailsList || detailsList.length === 0) return;
+
+        detailsList.forEach((det) => {
+          const summary = Array.from(det.children).find((ch) => ch.tagName === 'SUMMARY');
+          if (!summary) return;
+
+          let communeName = det.getAttribute('data-commune-clean') || '';
+          if (!communeName) {
+            const candidates = Array.from(summary.querySelectorAll('.truncate, strong, span'));
+            for (const el of candidates) {
+              const t = (el.textContent || '').trim();
+              if (!t) continue;
+              if (/^\d+$/.test(t)) continue;
+              if (/^\d+\s*(?:îlots?|parcelles?)$/i.test(t)) continue;
+              if (/^[\d\s\u00a0\u202f.,]+\s*ha$/i.test(t)) continue;
+              communeName = t
+                .replace(/\s*\(\d+\s*(?:îlots?|parcelles?)?\)\s*$/i, '')
+                .replace(/\s*·\s*[\d\s\u00a0\u202f.,]+\s*ha\s*$/i, '')
+                .trim();
+              if (communeName) break;
+            }
+            if (!communeName) {
+              communeName = (summary.textContent || '')
+                .replace(/[\d\s\u00a0\u202f.,]+\s*ha/gi, '')
+                .replace(/\b\d+\s*(?:îlots?|parcelles?)?\b/gi, '')
+                .replace(/[()·•\-]+/g, ' ')
+                .trim() || 'Sans commune';
+            }
+            det.setAttribute('data-commune-clean', communeName);
+          }
+
+          const matchedIds = new Set();
+          det.querySelectorAll('[data-parcel-id], [data-ilot-id], [data-id], input[type="checkbox"][value]').forEach((node) => {
+            if (summary.contains(node)) return;
+            const candId =
+              node.getAttribute('data-parcel-id') ||
+              node.getAttribute('data-ilot-id') ||
+              node.getAttribute('data-id') ||
+              node.getAttribute('value') || '';
+            if (candId && parcelsById && parcelsById.has(candId)) {
+              matchedIds.add(candId);
+            }
+          });
+
+          if (matchedIds.size === 0 && parcelsById && parcelsById.size > 0) {
+            det.querySelectorAll('[onclick]').forEach((node) => {
+              if (summary.contains(node)) return;
+              const attr = node.getAttribute('onclick') || '';
+              for (const m of attr.matchAll(/['"]([^'"]+)['"]/g)) {
+                if (m[1] && parcelsById.has(m[1])) matchedIds.add(m[1]);
+              }
+            });
+          }
+
+          let totalHa = 0;
+          matchedIds.forEach((id) => {
+            const pObj = parcelsById.get(id);
+            if (!pObj || pObj.status === 'interdiction') return; // Exclure zone rouge drone
+            totalHa += Number(pObj.surfaceHa) || 0;
+          });
+          totalHa = Math.round(totalHa * 100) / 100;
+
+          const isOpen = v11OpenedCommunes.has(communeName);
+          det.open = isOpen;
+          if (!isOpen) det.removeAttribute('open');
+
+          const existingCheckbox = summary.querySelector('input[type="checkbox"]');
+          summary.className = 'px-3 py-2 bg-white hover:bg-slate-100 cursor-pointer flex items-center justify-between gap-2 select-none transition';
+          summary.innerHTML = `
+            <div class="flex items-center gap-2 min-w-0">
+              <i class="fa-solid fa-folder text-amber-500 text-xs shrink-0"></i>
+              <span class="font-bold text-xs text-slate-800 truncate">${escapeHtml(communeName)}</span>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <span class="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-slate-800 font-extrabold text-[11px]">${escapeHtml(formatHa(totalHa))}</span>
+              <i class="fa-solid fa-chevron-down accordion-chevron text-[10px] text-slate-400 transition-transform duration-150"></i>
+            </div>
+          `;
+          if (existingCheckbox) {
+            summary.firstElementChild?.insertBefore(existingCheckbox, summary.firstElementChild.firstChild);
+          }
+
+          if (!summary._v11ClickBound) {
+            summary._v11ClickBound = true;
+            summary.addEventListener('click', (ev) => {
+              if (ev.target.closest('input, button, a')) return;
+              const willOpen = !det.open;
+              if (willOpen) v11OpenedCommunes.add(communeName);
+              else v11OpenedCommunes.delete(communeName);
+            });
+          }
+        });
+      }
+
+      function bindV11Hooks() {
+        // Recalculer tout de suite si des parcelles étaient déjà en mémoire
+        if (Array.isArray(parcels) && parcels.length > 0) {
+          parcels.forEach((p) => {
+            if (p && p.status === 'interdiction') p.surfaceHa = 0;
+          });
+          if (isAdmin()) computeFallbackGlobalSurfaces(parcels);
+        }
+
+        if (typeof renderParcelsOnMapAndList === 'function' && !renderParcelsOnMapAndList._v11RedPatched) {
+          const prevRender = renderParcelsOnMapAndList;
+          renderParcelsOnMapAndList = function v11PatchedRender() {
+            prevRender();
+            formatAndCollapseCommuneDirectories();
+          };
+          renderParcelsOnMapAndList._v11RedPatched = true;
+        }
+
+        document.getElementById('btn-toggle-commune-tree')?.addEventListener('click', () => {
+          v11OpenedCommunes.clear();
+          setTimeout(formatAndCollapseCommuneDirectories, 0);
+        });
+
+        formatAndCollapseCommuneDirectories();
+      }
+
+      if (document.readyState === 'loading') {
+        window.addEventListener('DOMContentLoaded', () => setTimeout(bindV11Hooks, 180));
+      } else {
+        setTimeout(bindV11Hooks, 180);
+      }
+    })();
   
   </script>
 </body>
