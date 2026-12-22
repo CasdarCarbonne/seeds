@@ -15875,6 +15875,560 @@ window.moveParcelToTrash = async function moveParcelToTrash(parcelId) {
         setTimeout(bindV13Hooks, 260);
       }
     })();
+
+// =========================================================================
+    // MODULE V14 : « RPG+ » ACTIF PAR DÉFAUT EN ÉDITION DE LIMITES (SANS BOUTON
+    //              DANS LA FICHE ÎLOT NI L'INFO-BULLE) & 1 CLIC « MES PARCELLES »
+    // =========================================================================
+    (function initCasdarV14EditRpgPlusAndMyParcels() {
+      if (window._casdarV14Applied) return;
+      window._casdarV14Applied = true;
+
+      let myParcelsHighlightGroup = null;
+      let myParcelsHighlightTimer = null;
+
+      // Sécurité : retirer tout éventuel bouton RPG+ de la Fiche Îlot si présent d'un essai précédent
+      document.getElementById('btn-ilot-edit-rpg-plus')?.remove();
+
+      // -----------------------------------------------------------------------
+      // 1. VUE 1 CLIC « MES PARCELLES » CÔTÉ ADHÉRENT (CADRAGE + SURBRILLANCE)
+      // -----------------------------------------------------------------------
+      function getMyActiveAdherentParcels() {
+        if (!currentUser) return [];
+        const byId = new Map();
+        (adherentOwnParcels || []).forEach((p) => {
+          if (p && !p.deleted && p.geometry && (p.isOwner || p.user_id === currentUser.id)) {
+            byId.set(p.id, p);
+          }
+        });
+        (parcels || []).forEach((p) => {
+          if (p && !p.deleted && p.geometry && (p.isOwner || p.user_id === currentUser.id)) {
+            byId.set(p.id, p);
+          }
+        });
+        return Array.from(byId.values());
+      }
+
+      function clearMyParcelsHighlight() {
+        if (myParcelsHighlightTimer) {
+          clearTimeout(myParcelsHighlightTimer);
+          myParcelsHighlightTimer = null;
+        }
+        if (myParcelsHighlightGroup) {
+          myParcelsHighlightGroup.clearLayers();
+        }
+      }
+
+      window.focusAllMyAdherentParcels = async function focusAllMyAdherentParcels() {
+        if (!map || !isAdherent() || !currentUser) return;
+        if (typeof closeMobileSidebar === 'function') closeMobileSidebar();
+        map.closePopup();
+
+        let myList = getMyActiveAdherentParcels();
+        if (myList.length === 0 && typeof loadAdherentOwnParcels === 'function') {
+          setMapStatusPill('Recherche de vos parcelles…', true);
+          await loadAdherentOwnParcels();
+          setMapStatusPill('');
+          myList = getMyActiveAdherentParcels();
+        }
+
+        if (myList.length === 0) {
+          showToast("Vous n'avez pas encore de parcelle active déclarée sur la carte.", 'info', 3400);
+          return;
+        }
+
+        if (!myParcelsHighlightGroup) {
+          myParcelsHighlightGroup = L.featureGroup([], { pane: 'selectionPane' }).addTo(map);
+        }
+        clearMyParcelsHighlight();
+
+        let combinedBounds = null;
+        let totalHa = 0;
+
+        myList.forEach((p) => {
+          if (!p.geometry) return;
+          totalHa += Number(p.surfaceHa) || computeGeojsonAreaHa(p.geometry);
+          const feat = turf.feature(p.geometry);
+
+          const outerHalo = L.geoJSON(feat, {
+            pane: 'selectionPane',
+            interactive: false,
+            style: {
+              color: '#ffffff',
+              weight: 6,
+              opacity: 0.95,
+              fillOpacity: 0
+            }
+          }).addTo(myParcelsHighlightGroup);
+
+          L.geoJSON(feat, {
+            pane: 'selectionPane',
+            interactive: false,
+            style: {
+              color: '#10b981',
+              weight: 3,
+              dashArray: '6, 4',
+              opacity: 1,
+              fillColor: '#34d399',
+              fillOpacity: 0.16
+            }
+          }).addTo(myParcelsHighlightGroup);
+
+          const c = getGeometryCenterLatLng(p.geometry);
+          if (c) {
+            L.circleMarker([c.lat, c.lng], {
+              pane: 'selectionPane',
+              interactive: false,
+              radius: 6,
+              color: '#ffffff',
+              weight: 2,
+              fillColor: '#059669',
+              fillOpacity: 0.95
+            }).addTo(myParcelsHighlightGroup);
+          }
+
+          const b = outerHalo.getBounds();
+          if (b && b.isValid()) {
+            if (!combinedBounds) combinedBounds = L.latLngBounds(b.getSouthWest(), b.getNorthEast());
+            else combinedBounds.extend(b);
+          }
+        });
+
+        if (combinedBounds && combinedBounds.isValid()) {
+          map.fitBounds(combinedBounds.pad(0.18), { maxZoom: 17, padding: [28, 28], animate: true });
+        }
+
+        showToast(
+          `Mes parcelles : ${myList.length} îlot${myList.length > 1 ? 's' : ''} (${formatHa(Math.round(totalHa * 100) / 100)}).`,
+          'success',
+          3600
+        );
+
+        myParcelsHighlightTimer = setTimeout(clearMyParcelsHighlight, 7500);
+      };
+
+      function ensureMyParcelsQuickButtons() {
+        const measureRow = document.querySelector('#measure-toolbar > div');
+        if (measureRow && !document.getElementById('btn-map-my-parcels')) {
+          const mapBtn = document.createElement('button');
+          mapBtn.id = 'btn-map-my-parcels';
+          mapBtn.type = 'button';
+          mapBtn.title = "Cadrer la carte sur l'ensemble de mes parcelles déclarées";
+          mapBtn.className = 'hidden px-2.5 py-1.5 rounded-lg text-xs font-extrabold bg-emerald-600 hover:bg-emerald-500 text-white items-center gap-1.5 shadow-2xs transition';
+          mapBtn.innerHTML = '<i class="fa-solid fa-tractor text-[11px]"></i><span>Mes parcelles</span>';
+          mapBtn.addEventListener('click', () => window.focusAllMyAdherentParcels());
+          measureRow.insertBefore(mapBtn, measureRow.firstChild);
+        }
+
+        const desktopZoomNav = document.querySelector('nav[aria-label="Zooms rapides"]');
+        if (desktopZoomNav && !document.getElementById('btn-zoom-my-parcels-desktop')) {
+          const navBtn = document.createElement('button');
+          navBtn.id = 'btn-zoom-my-parcels-desktop';
+          navBtn.type = 'button';
+          navBtn.title = "Voir l'ensemble de mes parcelles";
+          navBtn.className = 'hidden px-2.5 py-1 rounded-lg text-xs font-extrabold bg-emerald-600 hover:bg-emerald-500 text-white transition items-center gap-1.5';
+          navBtn.innerHTML = '<i class="fa-solid fa-location-crosshairs text-[11px]"></i><span>Mes parcelles</span>';
+          navBtn.addEventListener('click', () => window.focusAllMyAdherentParcels());
+          desktopZoomNav.insertBefore(navBtn, desktopZoomNav.firstChild);
+        }
+
+        const mobileZoomBar = document.querySelector('#sidebar > div.md\\:hidden');
+        if (mobileZoomBar && !document.getElementById('btn-zoom-my-parcels-mobile')) {
+          const mobBtn = document.createElement('button');
+          mobBtn.id = 'btn-zoom-my-parcels-mobile';
+          mobBtn.type = 'button';
+          mobBtn.className = 'hidden px-2.5 py-1 rounded-md text-[11px] font-extrabold bg-emerald-600 text-white shrink-0 items-center gap-1';
+          mobBtn.innerHTML = '<i class="fa-solid fa-location-crosshairs text-[10px]"></i><span>Mes parcelles</span>';
+          mobBtn.addEventListener('click', () => window.focusAllMyAdherentParcels());
+          mobileZoomBar.insertBefore(mobBtn, mobileZoomBar.firstChild);
+        }
+
+        const ownBox = document.getElementById('adherent-own-surface-box');
+        if (ownBox && !ownBox._v14ClickBound) {
+          ownBox._v14ClickBound = true;
+          ownBox.classList.add('cursor-pointer', 'hover:bg-emerald-500', 'transition');
+          ownBox.title = "Cliquer pour voir l'ensemble de mes parcelles sur la carte";
+          ownBox.addEventListener('click', () => window.focusAllMyAdherentParcels());
+        }
+      }
+
+      function syncMyParcelsButtonsVisibility() {
+        ensureMyParcelsQuickButtons();
+        const adh = typeof isAdherent === 'function' && isAdherent();
+
+        ['btn-map-my-parcels', 'btn-zoom-my-parcels-desktop', 'btn-zoom-my-parcels-mobile'].forEach((id) => {
+          const btn = document.getElementById(id);
+          if (!btn) return;
+          btn.classList.toggle('hidden', !adh);
+          btn.classList.toggle('flex', adh);
+        });
+
+        if (!adh) clearMyParcelsHighlight();
+      }
+
+      // -----------------------------------------------------------------------
+      // 2. « RPG+ » DANS LES BARRES NOIRES D'ÉDITION DE LIMITES (ACTIF PAR DÉFAUT)
+      // -----------------------------------------------------------------------
+      function ensureRpgPlusInEditBars(bar) {
+        // A. Barre noire flottante en bas de la carte (Adhérent & Admin)
+        const targetBar = bar || document.getElementById('floating-geom-edit-bar');
+        if (targetBar && !document.getElementById('btn-floating-rpg-toggle')) {
+          const cadBtn = document.getElementById('btn-floating-cadastre-toggle');
+          const rpgBtn = document.createElement('button');
+          rpgBtn.id = 'btn-floating-rpg-toggle';
+          rpgBtn.type = 'button';
+          rpgBtn.title = 'Ajouter ou retirer un îlot PAC / RPG entier en cliquant dessus';
+          rpgBtn.className = 'px-2.5 py-1.5 rounded-xl border border-emerald-300 bg-emerald-500 text-slate-950 text-[11px] font-extrabold flex items-center gap-1.5 shadow-2xs transition';
+          rpgBtn.innerHTML = '<i class="fa-solid fa-wheat-awn"></i><span>RPG+</span>';
+          rpgBtn.addEventListener('click', () => window.toggleEditGeomRpgMode());
+
+          if (cadBtn && cadBtn.parentNode === targetBar) {
+            targetBar.insertBefore(rpgBtn, cadBtn);
+          } else {
+            targetBar.appendChild(rpgBtn);
+          }
+        }
+
+        // B. Encadré noir d'aide à l'édition dans le panneau gauche (Admin uniquement)
+        const adminEditBox = document.getElementById('tool-actions-edit-geom');
+        if (adminEditBox && !document.getElementById('btn-admin-edit-geom-rpg')) {
+          const admBtn = document.createElement('button');
+          admBtn.id = 'btn-admin-edit-geom-rpg';
+          admBtn.type = 'button';
+          admBtn.className = 'w-full px-2.5 py-1.5 rounded-lg border border-emerald-300 bg-emerald-500 text-slate-950 text-xs font-extrabold transition';
+          admBtn.innerHTML = '<i class="fa-solid fa-wheat-awn mr-1"></i>RPG+ actif (+ / - îlot PAC)';
+          admBtn.addEventListener('click', () => window.toggleEditGeomRpgMode());
+          adminEditBox.insertBefore(admBtn, adminEditBox.lastElementChild || null);
+        }
+      }
+
+      window.toggleEditGeomRpgMode = function toggleEditGeomRpgMode(forceState = null) {
+        if (!editGeomState) return;
+        ensureRpgPlusInEditBars();
+
+        if (editGeomState.redrawMode) {
+          editGeomState.redrawMode = false;
+          clearDrawDraftLayers();
+          rebuildEditableGeometryHandles();
+        }
+
+        const nextState = typeof forceState === 'boolean' ? forceState : !Boolean(editGeomState.rpgMode);
+        editGeomState.rpgMode = nextState;
+        if (nextState) {
+          editGeomState.cadastreMode = false;
+        }
+
+        const mapContainer = map ? map.getContainer() : null;
+        if (mapContainer) {
+          mapContainer.style.cursor = (editGeomState.rpgMode || editGeomState.cadastreMode) ? 'crosshair' : '';
+        }
+
+        updateFloatingEditBarReadout();
+      };
+
+      async function handleEditGeomRpgToggleAtPoint(latlng) {
+        if (!editGeomState || !map || !latlng) return;
+        if (map.getZoom() < 13) {
+          showToast('Zoomez au niveau 13+ pour ajouter ou retirer un îlot PAC / RPG.', 'warning', 3200);
+          return;
+        }
+
+        const currentGeo = editablePolygonsLatLngsToGeojson(editGeomState.polygonsLatLngs);
+        if (!currentGeo) return;
+
+        const currentFeat = turf.feature(currentGeo);
+        const pt = turf.point([Number(latlng.lng), Number(latlng.lat)]);
+        let clickedInsideCurrent = false;
+        try {
+          clickedInsideCurrent = turf.booleanPointInPolygon(pt, currentFeat);
+        } catch (_) {
+          clickedInsideCurrent = false;
+        }
+
+        setMapStatusPill('Calcul géométrique avec l’îlot PAC (RPG)…', true);
+        try {
+          let candidateGeom = null;
+          let detectedCulture = '';
+          let nomCom = '';
+          let cadSubRef = '';
+          let codeInsee = '';
+
+          const findProspectionAtPoint = () => (parcels || []).find((p) => {
+            if (!p || p.deleted || p.family !== 'prospection' || p.status === 'interdiction' || !p.geometry) return false;
+            if (p.id === editGeomState.parcelId) return false;
+            try { return turf.booleanPointInPolygon(pt, turf.feature(p.geometry)); } catch (_) { return false; }
+          });
+
+          if (!clickedInsideCurrent) {
+            const matchedProsp = findProspectionAtPoint();
+            if (matchedProsp) {
+              candidateGeom = extractPureGeometry(matchedProsp.geometry);
+              nomCom = matchedProsp.commune || '';
+              if (matchedProsp.culture) detectedCulture = normalizeCultureFormatB(matchedProsp.culture);
+            }
+          }
+
+          if (!candidateGeom) {
+            const [rpgSettled, cadSettled] = await Promise.allSettled([
+              fetchRpgAtPoint(latlng.lat, latlng.lng, null, true),
+              fetchCadastreParcelAtPoint(latlng.lat, latlng.lng)
+            ]);
+            const rpgRes = rpgSettled.status === 'fulfilled' ? rpgSettled.value : null;
+            const cadFeat = cadSettled.status === 'fulfilled' ? cadSettled.value : null;
+
+            if (rpgRes?.feature?.geometry) {
+              candidateGeom = extractPureGeometry(rpgRes.feature.geometry);
+              detectedCulture = rpgRes.details?.formattedString || '';
+            }
+            if (cadFeat?.properties) {
+              nomCom = cadFeat.properties.nom_com || nomCom;
+              codeInsee = cadFeat.properties.code_insee || '';
+              if (cadFeat.properties.section) {
+                cadSubRef = ` (${cadFeat.properties.section} ${cadFeat.properties.numero})`;
+              }
+            }
+
+            if (!candidateGeom && clickedInsideCurrent) {
+              const matchedProsp = findProspectionAtPoint();
+              if (matchedProsp) {
+                candidateGeom = extractPureGeometry(matchedProsp.geometry);
+                nomCom = nomCom || matchedProsp.commune || '';
+                if (!detectedCulture && matchedProsp.culture) {
+                  detectedCulture = normalizeCultureFormatB(matchedProsp.culture);
+                }
+              }
+            }
+          }
+
+          setMapStatusPill('');
+
+          if (!candidateGeom) {
+            showToast('Aucun îlot PAC / RPG trouvé ici (cliquez sur « + / - Cadastre » pour un terrain hors PAC).', 'warning', 4000);
+            return;
+          }
+
+          const rpgGeom = simplifyParcelGeometry(candidateGeom);
+          if (!rpgGeom) return;
+
+          const rpgFeat = turf.feature(rpgGeom);
+          const rpgArea = Math.max(1, turf.area(rpgFeat));
+          let overlapArea = 0;
+          try {
+            const inter = turf.intersect(currentFeat, rpgFeat);
+            if (inter) overlapArea = turf.area(inter);
+          } catch (_) {
+            overlapArea = 0;
+          }
+
+          const refLabel = `PAC ${nomCom || codeInsee}${cadSubRef}`.trim();
+          let updatedGeom = null;
+
+          if (overlapArea / rpgArea > 0.45) {
+            const diff = turf.difference(currentFeat, rpgFeat);
+            const cleanedDiff = typeof safeCleanDiffGeom === 'function'
+              ? safeCleanDiffGeom(diff, true)
+              : extractPureGeometry(diff);
+
+            if (!cleanedDiff || computeGeojsonAreaHa(cleanedDiff) < 0.005) {
+              showToast('Impossible de retirer la dernière parcelle restante de l’îlot.', 'warning', 3600);
+              return;
+            }
+            updatedGeom = simplifyParcelGeometry(cleanedDiff);
+            showToast(`${refLabel} retiré des limites de l’îlot.`, 'info', 2500);
+          } else {
+            let workGeom = rpgGeom;
+            const otherAdhesions = (parcels || []).filter(
+              (p) => p && !p.deleted && p.family === 'adhesion' && p.id !== editGeomState.parcelId && p.geometry
+            );
+
+            for (const adh of otherAdhesions) {
+              try {
+                const wFeat = turf.feature(workGeom);
+                const aFeat = turf.feature(adh.geometry);
+                if (!turf.booleanIntersects(wFeat, aFeat)) continue;
+                const interOther = turf.intersect(wFeat, aFeat);
+                if (!interOther || turf.area(interOther) < 35) continue;
+
+                const diffOther = turf.difference(wFeat, aFeat);
+                const cleanedOther = typeof safeCleanDiffGeom === 'function'
+                  ? safeCleanDiffGeom(diffOther, true)
+                  : extractPureGeometry(diffOther);
+
+                if (!cleanedOther || computeGeojsonAreaHa(cleanedOther) < 0.03) {
+                  showToast('Cet îlot PAC est déjà engagé dans une autre adhésion enregistrée.', 'warning', 4000);
+                  return;
+                }
+                workGeom = simplifyParcelGeometry(cleanedOther);
+              } catch (_) { /* ignore */ }
+            }
+
+            const unioned = safeTurfUnionFeatures([currentFeat, turf.feature(workGeom)]);
+            updatedGeom = simplifyParcelGeometry(unioned);
+            if (refLabel) editGeomState.cadastreRefsAdded.push(refLabel);
+            if (detectedCulture && !editGeomState.rpgCultureDetected) {
+              editGeomState.rpgCultureDetected = detectedCulture;
+            }
+            showToast(`${refLabel} (${formatHa(computeGeojsonAreaHa(workGeom))}) ajouté à l’îlot.`, 'success', 2500);
+          }
+
+          const nextPolys = geojsonToEditablePolygonsLatLngs(updatedGeom);
+          if (nextPolys.length > 0) {
+            editGeomState.polygonsLatLngs = nextPolys;
+            rebuildEditableGeometryHandles();
+            updateFloatingEditBarReadout();
+          }
+        } catch (err) {
+          console.error('Erreur RPG+ en édition de limites :', err);
+          setMapStatusPill('');
+          showToast('Erreur lors de la mise à jour géométrique RPG+.', 'error');
+        }
+      }
+
+      // -----------------------------------------------------------------------
+      // 3. RACCORDEMENT AUX FONCTIONS EXISTANTES
+      // -----------------------------------------------------------------------
+      function bindV14Hooks() {
+        ensureMyParcelsQuickButtons();
+        ensureRpgPlusInEditBars();
+
+        if (typeof ensureFloatingEditBar === 'function' && !ensureFloatingEditBar._v14Patched) {
+          const prevEnsureBar = ensureFloatingEditBar;
+          ensureFloatingEditBar = function v14PatchedEnsureFloatingBar() {
+            const bar = prevEnsureBar();
+            ensureRpgPlusInEditBars(bar);
+            return bar;
+          };
+          ensureFloatingEditBar._v14Patched = true;
+        }
+
+        if (typeof updateFloatingEditBarReadout === 'function' && !updateFloatingEditBarReadout._v14Patched) {
+          const prevReadout = updateFloatingEditBarReadout;
+          updateFloatingEditBarReadout = function v14PatchedReadout() {
+            prevReadout();
+            ensureRpgPlusInEditBars();
+
+            const rpgBtn = document.getElementById('btn-floating-rpg-toggle');
+            const admRpgBtn = document.getElementById('btn-admin-edit-geom-rpg');
+            const areaEl = document.getElementById('floating-edit-area');
+            const active = Boolean(editGeomState?.rpgMode);
+
+            if (rpgBtn) {
+              rpgBtn.className = active
+                ? 'px-2.5 py-1.5 rounded-xl border border-emerald-300 bg-emerald-500 text-slate-950 text-[11px] font-extrabold flex items-center gap-1.5 shadow-2xs transition'
+                : 'px-2.5 py-1.5 rounded-xl border border-slate-600 bg-slate-800 hover:bg-slate-700 text-[11px] font-semibold text-slate-200 flex items-center gap-1.5 transition';
+              rpgBtn.innerHTML = active
+                ? '<i class="fa-solid fa-wheat-awn text-slate-950"></i><span>RPG+</span>'
+                : '<i class="fa-solid fa-wheat-awn text-emerald-400"></i><span>RPG+</span>';
+            }
+
+            if (admRpgBtn) {
+              admRpgBtn.className = active
+                ? 'w-full px-2.5 py-1.5 rounded-lg border border-emerald-300 bg-emerald-500 text-slate-950 text-xs font-extrabold transition'
+                : 'w-full px-2.5 py-1.5 rounded-lg border border-slate-600 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition';
+              admRpgBtn.innerHTML = active
+                ? '<i class="fa-solid fa-wheat-awn mr-1"></i>RPG+ actif (+ / - îlot PAC)'
+                : '<i class="fa-solid fa-wheat-awn text-emerald-400 mr-1"></i>RPG+ (+ / - îlot PAC)';
+            }
+
+            if (active && areaEl && editGeomState && !editGeomState.redrawMode) {
+              const currentGeo = editablePolygonsLatLngsToGeojson(editGeomState.polygonsLatLngs);
+              const ha = currentGeo ? computeGeojsonAreaHa(currentGeo) : 0;
+              areaEl.textContent = `${formatHa(ha)} · RPG+ actif (clic = + / - îlot PAC) ou glissez les sommets`;
+            }
+          };
+          updateFloatingEditBarReadout._v14Patched = true;
+        }
+
+        // Activer RPG+ par défaut dès l'ouverture de « Modifier limites »
+        if (typeof window.startEditParcelGeometry === 'function' && !window.startEditParcelGeometry._v14Patched) {
+          const prevStartEdit = window.startEditParcelGeometry;
+          window.startEditParcelGeometry = function v14PatchedStartEdit(parcelId) {
+            if (isAdherent() && adherentSelectionEnabled && typeof window.setAdherentDeclarationMode === 'function') {
+              adherentSelectionEnabled = false;
+              window.setAdherentDeclarationMode(false);
+            }
+            clearMyParcelsHighlight();
+            prevStartEdit(parcelId);
+
+            if (editGeomState && editGeomState.parcelId === parcelId) {
+              editGeomState.rpgMode = true;
+              editGeomState.cadastreMode = false;
+              const mapContainer = map ? map.getContainer() : null;
+              if (mapContainer) mapContainer.style.cursor = 'crosshair';
+              updateFloatingEditBarReadout();
+            }
+          };
+          window.startEditParcelGeometry._v14Patched = true;
+        }
+
+        if (typeof window.toggleEditGeomCadastreMode === 'function' && !window.toggleEditGeomCadastreMode._v14Patched) {
+          const prevCadToggle = window.toggleEditGeomCadastreMode;
+          window.toggleEditGeomCadastreMode = function v14PatchedCadToggle() {
+            if (editGeomState) editGeomState.rpgMode = false;
+            prevCadToggle();
+            updateFloatingEditBarReadout();
+          };
+          window.toggleEditGeomCadastreMode._v14Patched = true;
+        }
+
+        if (typeof window.startRedrawInEditGeom === 'function' && !window.startRedrawInEditGeom._v14Patched) {
+          const prevRedraw = window.startRedrawInEditGeom;
+          window.startRedrawInEditGeom = async function v14PatchedRedraw() {
+            if (editGeomState) editGeomState.rpgMode = false;
+            await prevRedraw();
+            updateFloatingEditBarReadout();
+          };
+          window.startRedrawInEditGeom._v14Patched = true;
+        }
+
+        if (typeof window.saveGeometryEdit === 'function' && !window.saveGeometryEdit._v14Patched) {
+          const prevSaveGeom = window.saveGeometryEdit;
+          window.saveGeometryEdit = async function v14PatchedSaveGeom() {
+            if (editGeomState?.parcelId && editGeomState?.rpgCultureDetected) {
+              const p = parcelsById.get(editGeomState.parcelId) || adherentOwnParcels.find((x) => x.id === editGeomState.parcelId);
+              if (p && !p.culture) p.culture = editGeomState.rpgCultureDetected;
+            }
+            return prevSaveGeom();
+          };
+          window.saveGeometryEdit._v14Patched = true;
+        }
+
+        if (typeof handlePart3MapClick === 'function' && !handlePart3MapClick._v14RpgEditPatched) {
+          const prevMapClick = handlePart3MapClick;
+          handlePart3MapClick = function v14PatchedMapClick(e) {
+            clearMyParcelsHighlight();
+            if (currentTool === 'edit_geom' && editGeomState && editGeomState.rpgMode && e?.latlng) {
+              handleEditGeomRpgToggleAtPoint(e.latlng);
+              return;
+            }
+            prevMapClick(e);
+          };
+          handlePart3MapClick._v14RpgEditPatched = true;
+        }
+
+        if (typeof applyRoleUI === 'function' && !applyRoleUI._v14Patched) {
+          const prevApplyRoleUI = applyRoleUI;
+          applyRoleUI = function v14PatchedApplyRoleUI() {
+            prevApplyRoleUI();
+            syncMyParcelsButtonsVisibility();
+          };
+          applyRoleUI._v14Patched = true;
+        }
+
+        if (map && !map._v14ClearHighlightBound) {
+          map._v14ClearHighlightBound = true;
+          map.on('popupopen', clearMyParcelsHighlight);
+        }
+
+        syncMyParcelsButtonsVisibility();
+      }
+
+      if (document.readyState === 'loading') {
+        window.addEventListener('DOMContentLoaded', () => setTimeout(bindV14Hooks, 300));
+      } else {
+        setTimeout(bindV14Hooks, 300);
+      }
+    })();
   
   </script>
 </body>
