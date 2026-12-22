@@ -15246,6 +15246,635 @@ window.moveParcelToTrash = async function moveParcelToTrash(parcelId) {
         setTimeout(bindMapTooltipGuardian, 220);
       }
     })();
+
+// =========================================================================
+    // MODULE V13 : ERGONOMIE MOBILE (BOUTON MENU, BARRE HAUTE ÉPURÉE, PRÉNOM,
+    //              ADMIN COURT) & DÉCLARATION DIRECTE 4 BOUTONS HAUT-DROITE
+    // =========================================================================
+    (function initCasdarV13MobileAndDeclareUX() {
+      if (window._casdarV13Applied) return;
+      window._casdarV13Applied = true;
+
+      let lastPopupClosedAt = 0;
+
+      // -----------------------------------------------------------------------
+      // 1. CSS MOBILE : BARRE SUPÉRIEURE ÉPURÉE & TIROIR SOUS LA BARRE NOIRE
+      // -----------------------------------------------------------------------
+      if (!document.getElementById('casdar-v13-mobile-css')) {
+        const st = document.createElement('style');
+        st.id = 'casdar-v13-mobile-css';
+        st.textContent = `
+          #btn-toggle-sidebar {
+            touch-action: manipulation;
+          }
+          @media (max-width: 1023.98px) {
+            html, body {
+              height: 100vh;
+              height: 100dvh;
+            }
+            /* Le tiroir MENU s'ouvre proprement SOUS la barre noire (56px / 3.5rem) */
+            #sidebar,
+            #sidebar-backdrop {
+              top: 3.5rem !important;
+              bottom: 0 !important;
+              height: calc(100vh - 3.5rem) !important;
+              height: calc(100dvh - 3.5rem) !important;
+            }
+            /* Ne rien afficher entre le logo Casdar et Adhérent / Admin */
+            #topbar .leading-tight,
+            #topbar nav[aria-label="Zooms rapides"],
+            #btn-refresh-data,
+            #btn-presentation-mode {
+              display: none !important;
+            }
+            #topbar #supabase-status-badge {
+              display: none !important;
+            }
+            #topbar div:has(> #supabase-status-badge) {
+              display: none !important;
+            }
+            /* Garder les zooms rapides dans le tiroir MENU sur mobile & tablette */
+            #sidebar > div.md\\:hidden {
+              display: flex !important;
+            }
+          }
+          @media (max-width: 639.98px) {
+            /* Compacter les boutons icônes à droite du prénom sur petit écran */
+            #user-session-box #btn-my-profile span,
+            #user-session-box #btn-logout span,
+            #user-session-box #btn-open-messages > span:not(#messages-unread-badge) {
+              display: none !important;
+            }
+            #user-session-box {
+              padding-left: 0.45rem !important;
+              gap: 0.25rem !important;
+            }
+            #user-display-name {
+              max-width: 82px !important;
+            }
+          }
+        `;
+        document.head.appendChild(st);
+      }
+
+      // Transformation du bouton hamburger en bouton explicite « MENU » + masquage voyant Supabase mobile
+      function upgradeTopbarMobileElements() {
+        const btnMenu = document.getElementById('btn-toggle-sidebar');
+        if (btnMenu) {
+          btnMenu.className = 'lg:hidden h-9 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-slate-600 border border-slate-600 text-white text-xs font-extrabold tracking-wide flex items-center justify-center gap-1.5 shadow-sm shrink-0 transition';
+          btnMenu.innerHTML = '<i class="fa-solid fa-bars text-emerald-400 text-sm"></i><span>MENU</span>';
+        }
+        const supBadge = document.getElementById('supabase-status-badge');
+        if (supBadge && supBadge.parentElement) {
+          supBadge.parentElement.classList.add('hidden', 'lg:flex');
+        }
+      }
+
+      // -----------------------------------------------------------------------
+      // 2. LIBELLÉ « Admin » (SANS « Équipe ») & PRÉNOM UNIQUEMENT
+      // -----------------------------------------------------------------------
+      function extractUserFirstNameOnly() {
+        const rawPrenom = String(currentProfil?.prenom || currentUser?.user_metadata?.prenom || '').trim();
+        if (rawPrenom) return rawPrenom.split(/\s+/)[0];
+        const rawNom = String(currentProfil?.nom || currentUser?.user_metadata?.nom || '').trim();
+        if (rawNom) return rawNom.split(/\s+/)[0];
+        const mail = String(currentUser?.email || '').trim();
+        if (mail) return mail.split('@')[0].split(/[._-]/)[0];
+        return 'Connecté';
+      }
+
+      function applyShortRoleAndFirstName() {
+        if (typeof isVisitor === 'function' && isVisitor()) return;
+        const rolePill = document.getElementById('user-role-pill');
+        const displayNameEl = document.getElementById('user-display-name');
+
+        if (rolePill && typeof isAdmin === 'function' && isAdmin()) {
+          rolePill.textContent = 'Admin';
+        }
+        if (displayNameEl && currentUser) {
+          const firstName = extractUserFirstNameOnly();
+          const fullTooltip = [currentProfil?.prenom, currentProfil?.nom].filter(Boolean).join(' ').trim() || currentUser.email || firstName;
+          displayNameEl.textContent = firstName;
+          displayNameEl.title = fullTooltip;
+        }
+      }
+
+      // -----------------------------------------------------------------------
+      // 3. BOÎTE FLOTTANTE HAUT-DROITE (4 BOUTONS TAILLE RÈGLE + COMMENTAIRE)
+      // -----------------------------------------------------------------------
+      function ensureFloatingAdherentDeclareBox() {
+        let box = document.getElementById('adh-floating-declare-box');
+        if (box) return box;
+
+        const mapWrapper = document.getElementById('map-wrapper');
+        if (!mapWrapper) return null;
+
+        box = document.createElement('div');
+        box.id = 'adh-floating-declare-box';
+        box.className = 'hidden absolute top-3 right-3 z-[1000] bg-slate-900/90 backdrop-blur-md text-white p-1.5 rounded-xl border border-slate-700/90 shadow-lg pointer-events-auto select-none';
+        box.innerHTML = `
+          <div class="grid grid-cols-2 gap-1">
+            <button id="btn-float-adh-rpg" type="button"
+              class="px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+              <i class="fa-solid fa-wheat-awn text-[11px]"></i>
+              <span>RPG</span>
+            </button>
+            <button id="btn-float-adh-cadastre" type="button"
+              class="px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+              <i class="fa-solid fa-border-all text-[11px]"></i>
+              <span>Cadastre</span>
+            </button>
+            <button id="btn-float-adh-validate" type="button"
+              class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white flex items-center justify-center gap-1.5 transition">
+              <i class="fa-solid fa-check text-[11px]"></i>
+              <span>Valider</span>
+            </button>
+            <button id="btn-float-adh-cancel" type="button"
+              class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-red-600 text-slate-200 hover:text-white flex items-center justify-center gap-1.5 transition">
+              <i class="fa-solid fa-xmark text-[11px]"></i>
+              <span>Annuler</span>
+            </button>
+          </div>
+          <p class="text-[10px] font-medium text-slate-300 text-center mt-1 px-1 leading-tight">
+            Sélection multiple possible
+          </p>
+        `;
+
+        if (window.L && L.DomEvent) {
+          L.DomEvent.disableClickPropagation(box);
+          L.DomEvent.disableScrollPropagation(box);
+        }
+        mapWrapper.appendChild(box);
+
+        // Bouton RPG
+        document.getElementById('btn-float-adh-rpg')?.addEventListener('click', () => {
+          setAdherentPickMode('rpg');
+          syncFloatingDeclareWidgetUI();
+        });
+
+        // Bouton Cadastre (active aussi l'affichage des traits cadastraux si décoché)
+        document.getElementById('btn-float-adh-cadastre')?.addEventListener('click', () => {
+          setAdherentPickMode('cadastre');
+          if (map && mapLayers?.cadastre && !map.hasLayer(mapLayers.cadastre)) {
+            map.addLayer(mapLayers.cadastre);
+            const cadChk = document.getElementById('layer-toggle-cadastre');
+            if (cadChk) cadChk.checked = true;
+          }
+          if (map && map.getZoom() < 14) {
+            showToast('Mode Cadastre : zoomez au niveau 14+ pour toucher une parcelle.', 'info', 3000);
+          }
+          syncFloatingDeclareWidgetUI();
+        });
+
+        // Bouton Valider -> ouvre la fenêtre normale de validation (#modal-adhesion)
+        document.getElementById('btn-float-adh-validate')?.addEventListener('click', () => {
+          if (!Array.isArray(adherentSelectedCadastre) || adherentSelectedCadastre.length === 0) {
+            showToast('Touchez au moins une parcelle sur la carte avant de valider.', 'warning', 3000);
+            return;
+          }
+          const btnOpenForm = document.getElementById('btn-adh-open-form');
+          if (btnOpenForm) {
+            btnOpenForm.disabled = false;
+            btnOpenForm.click();
+          } else {
+            openModal('modal-adhesion');
+          }
+        });
+
+        // Bouton Annuler -> vide la sélection, masque les 4 boutons et repasse en consultation
+        document.getElementById('btn-float-adh-cancel')?.addEventListener('click', () => {
+          cancelAdherentDeclarationAndReturnToInfo();
+        });
+
+        return box;
+      }
+
+      function syncFloatingDeclareWidgetUI() {
+        const box = ensureFloatingAdherentDeclareBox();
+        const measureToolbar = document.getElementById('measure-toolbar');
+        const measureReadout = document.getElementById('measure-readout');
+
+        const active = Boolean(typeof isAdherent === 'function' && isAdherent() && adherentSelectionEnabled);
+
+        if (active) {
+          if (measureMode !== null && typeof setMeasureMode === 'function') {
+            setMeasureMode(null);
+          }
+          measureToolbar?.classList.add('hidden');
+          measureReadout?.classList.add('hidden');
+          box?.classList.remove('hidden');
+        } else {
+          box?.classList.add('hidden');
+          measureToolbar?.classList.remove('hidden');
+        }
+
+        const btnRpg = document.getElementById('btn-float-adh-rpg');
+        const btnCad = document.getElementById('btn-float-adh-cadastre');
+        const btnVal = document.getElementById('btn-float-adh-validate');
+
+        const isRpg = adherentPickMode !== 'cadastre';
+        if (btnRpg) {
+          btnRpg.className = isRpg
+            ? 'px-2.5 py-1.5 rounded-lg text-xs font-extrabold bg-sky-500 text-slate-950 shadow-2xs flex items-center justify-center gap-1.5 transition'
+            : 'px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white flex items-center justify-center gap-1.5 transition';
+        }
+        if (btnCad) {
+          btnCad.className = !isRpg
+            ? 'px-2.5 py-1.5 rounded-lg text-xs font-extrabold bg-sky-500 text-slate-950 shadow-2xs flex items-center justify-center gap-1.5 transition'
+            : 'px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white flex items-center justify-center gap-1.5 transition';
+        }
+        if (btnVal) {
+          const count = Array.isArray(adherentSelectedCadastre) ? adherentSelectedCadastre.length : 0;
+          btnVal.className = count > 0
+            ? 'px-2.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-2xs flex items-center justify-center gap-1.5 transition'
+            : 'px-2.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-600/55 text-white/80 flex items-center justify-center gap-1.5 transition';
+        }
+      }
+
+      function enterAdherentDeclarationModeInRpg() {
+        setAdherentPickMode('rpg');
+        if (typeof closeMobileSidebar === 'function') closeMobileSidebar();
+        if (typeof window.setAdherentDeclarationMode === 'function') {
+          window.setAdherentDeclarationMode(true);
+        } else {
+          adherentSelectionEnabled = true;
+          syncInteractivePanesPointerEvents();
+        }
+        syncFloatingDeclareWidgetUI();
+      }
+
+      function cancelAdherentDeclarationAndReturnToInfo() {
+        adherentSelectedCadastre = [];
+        selectionLayerGroup?.clearLayers();
+        searchHighlightLayerGroup?.clearLayers();
+        if (typeof updateAdherentToolbarUI === 'function') updateAdherentToolbarUI();
+
+        // Forcer adherentSelectionEnabled = false avant l'appel pour franchir la protection anti-onglet V10
+        adherentSelectionEnabled = false;
+        if (typeof window.setAdherentDeclarationMode === 'function') {
+          window.setAdherentDeclarationMode(false);
+        } else {
+          syncInteractivePanesPointerEvents();
+        }
+        map?.closePopup();
+        syncFloatingDeclareWidgetUI();
+      }
+
+      // -----------------------------------------------------------------------
+      // 4. BOUTON « DÉCLARER » DANS LA FENÊTRE D'INFO D'UNE PARCELLE (MODE RPG)
+      // -----------------------------------------------------------------------
+      function isLayerInsideGroup(layer, targetGroup) {
+        if (!layer || !targetGroup) return false;
+        if (typeof targetGroup.hasLayer === 'function' && targetGroup.hasLayer(layer)) return true;
+        if (layer._eventParents && typeof layer._eventParents === 'object') {
+          return Object.values(layer._eventParents).some((p) => p === targetGroup || isLayerInsideGroup(p, targetGroup));
+        }
+        return false;
+      }
+
+      function findProspectionParcelForPopup(popup) {
+        if (!popup) return null;
+        const src = popup._source;
+        const candidates = (parcels || []).filter(
+          (p) => p && !p.deleted && p.family === 'prospection' && p.status !== 'interdiction' && p.geometry
+        );
+        if (candidates.length === 0) return null;
+
+        const srcGeom = extractPureGeometry(src?.feature || (typeof src?.toGeoJSON === 'function' ? src.toGeoJSON() : null));
+        if (srcGeom) {
+          const directRef = candidates.find((p) => p.geometry === srcGeom);
+          if (directRef) return directRef;
+
+          const targetSig = JSON.stringify(roundCoordsRecursive(srcGeom.coordinates));
+          const exactCoord = candidates.find(
+            (p) => JSON.stringify(roundCoordsRecursive(p.geometry.coordinates)) === targetSig
+          );
+          if (exactCoord) return exactCoord;
+        }
+
+        const ll = popup.getLatLng?.();
+        if (ll && typeof turf !== 'undefined') {
+          const pt = turf.point([Number(ll.lng), Number(ll.lat)]);
+          const srcHa = srcGeom ? computeGeojsonAreaHa(srcGeom) : null;
+          const matching = candidates.filter((p) => {
+            try { return turf.booleanPointInPolygon(pt, turf.feature(p.geometry)); } catch (_) { return false; }
+          });
+          if (matching.length === 1) return matching[0];
+          if (matching.length > 1 && srcHa !== null) {
+            matching.sort((a, b) => Math.abs((a.surfaceHa || 0) - srcHa) - Math.abs((b.surfaceHa || 0) - srcHa));
+            return matching[0];
+          }
+        }
+        return null;
+      }
+
+      async function declareFromFeatureAndEnterMode(rawFeature) {
+        if (!rawFeature || !rawFeature.geometry) return;
+        const clipped = typeof clipOutExistingAdhesionsFromSelection === 'function'
+          ? clipOutExistingAdhesionsFromSelection(rawFeature)
+          : rawFeature;
+        if (!clipped) return;
+
+        searchHighlightLayerGroup?.clearLayers();
+        map?.closePopup();
+        enterAdherentDeclarationModeInRpg();
+        toggleAdherentCadastreFeature(clipped, true);
+      }
+
+      async function declareFromProspectionParcel(p) {
+        if (!p || !p.geometry) return;
+        let nomCom = p.commune || '';
+        let cadRef = p.cadastreRef || '';
+        if (!nomCom) {
+          const center = getGeometryCenterLatLng(p.geometry);
+          if (center) {
+            try {
+              const cad = await fetchCadastreParcelAtPoint(center.lat, center.lng);
+              if (cad?.properties) {
+                nomCom = cad.properties.nom_com || '';
+                if (!cadRef) cadRef = cad.properties.refLabel || '';
+              }
+            } catch (_) { /* ignore */ }
+          }
+        }
+
+        const surfHa = Number(p.surfaceHa) || computeGeojsonAreaHa(p.geometry);
+        const normCulture = normalizeCultureFormatB(p.culture || '');
+        const cadKey = `rpg_prosp_${p.id}`;
+        const refLabel = cadRef
+          ? `${nomCom ? `${nomCom} · ` : ''}${cadRef}`
+          : `Îlot PAC ${nomCom || ''}`.trim();
+
+        await declareFromFeatureAndEnterMode({
+          type: 'Feature',
+          geometry: JSON.parse(JSON.stringify(p.geometry)),
+          properties: {
+            sourceType: 'rpg',
+            cadKey,
+            nom_com: nomCom,
+            refLabel,
+            shortChip: `PAC ${nomCom || ''}`.trim(),
+            surfaceHa: surfHa,
+            culture: normCulture
+          }
+        });
+      }
+
+      // Consultation d'une parcelle RPG IGN hors prospection lorsque la couche « Cultures RPG (IGN) » est cochée
+      async function inspectAndOfferDeclareIgnRpgAtLatLng(latlng) {
+        if (!map || !latlng || map.getZoom() < 13) return;
+        setMapStatusPill('Lecture de la parcelle RPG IGN…', true);
+        try {
+          const [rpgSettled, cadSettled] = await Promise.allSettled([
+            fetchRpgAtPoint(latlng.lat, latlng.lng, null, true),
+            fetchCadastreParcelAtPoint(latlng.lat, latlng.lng)
+          ]);
+          setMapStatusPill('');
+
+          const rpgRes = rpgSettled.status === 'fulfilled' ? rpgSettled.value : null;
+          const cadFeat = cadSettled.status === 'fulfilled' ? cadSettled.value : null;
+          if (!rpgRes?.feature?.geometry) return;
+
+          const simpGeom = simplifyParcelGeometry(rpgRes.feature.geometry);
+          const surfHa = computeGeojsonAreaHa(simpGeom);
+          const nomCom = cadFeat?.properties?.nom_com || '';
+          const codeInsee = cadFeat?.properties?.code_insee || '';
+          const rawId = String(
+            rpgRes.feature.id ||
+            rpgRes.details?.idParcel ||
+            `${latlng.lat.toFixed(5)}_${latlng.lng.toFixed(5)}`
+          ).replace(/[^a-zA-Z0-9_-]/g, '_');
+          const cadSubRef = cadFeat?.properties?.section
+            ? ` (${cadFeat.properties.section} ${cadFeat.properties.numero})`
+            : '';
+          const refLabel = `PAC ${nomCom || codeInsee}${cadSubRef}`.trim();
+          const cultureStr = rpgRes.details?.formattedString || 'Non renseignée';
+
+          const feat = {
+            type: 'Feature',
+            geometry: simpGeom,
+            properties: {
+              sourceType: 'rpg',
+              cadKey: `rpg_ign_${rawId}`,
+              nom_com: nomCom,
+              code_insee: codeInsee,
+              refLabel,
+              shortChip: `PAC ${nomCom || codeInsee}`.trim(),
+              surfaceHa: surfHa,
+              culture: rpgRes.details?.formattedString || ''
+            }
+          };
+
+          searchHighlightLayerGroup?.clearLayers();
+          const tempLayer = L.geoJSON(feat, {
+            pane: 'selectionPane',
+            interactive: false,
+            style: { color: '#10b981', weight: 3, dashArray: '5, 5', fillColor: '#34d399', fillOpacity: 0.22 }
+          }).addTo(searchHighlightLayerGroup);
+
+          const popupHtml = buildDraggablePopupHtml(
+            '<i class="fa-solid fa-wheat-awn text-emerald-400"></i><span>Parcelle PAC / RPG</span>',
+            `
+              <div class="p-3 space-y-2 text-xs text-slate-700">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-bold text-slate-900">${escapeHtml(nomCom || codeInsee || 'Parcelle agricole')}</span>
+                  <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 font-extrabold">${escapeHtml(formatHa(surfHa))}</span>
+                </div>
+                <p class="text-[11px] text-slate-600"><strong>Culture RPG :</strong> ${escapeHtml(cultureStr)}</p>
+                <button type="button" class="btn-popup-adh-declare w-full py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-sm flex items-center justify-center gap-1.5 transition">
+                  <i class="fa-solid fa-file-signature"></i>
+                  <span>Déclarer</span>
+                </button>
+              </div>
+            `
+          );
+
+          const popup = L.popup({ autoPan: true }).setLatLng(latlng).setContent(popupHtml);
+          popup._casdarTempRpgFeature = feat;
+          popup.on('remove', () => {
+            try { searchHighlightLayerGroup?.removeLayer(tempLayer); } catch (_) { /* ignore */ }
+          });
+          popup.openOn(map);
+        } catch (err) {
+          setMapStatusPill('');
+          console.warn('Consultation RPG Adhérent ignorée :', err);
+        }
+      }
+
+      // -----------------------------------------------------------------------
+      // 5. RACCORDEMENT GLOBAL AUX ÉVÉNEMENTS DE LA CARTE & DES MODALES
+      // -----------------------------------------------------------------------
+      function bindV13Hooks() {
+        upgradeTopbarMobileElements();
+        ensureFloatingAdherentDeclareBox();
+
+        // Surcharge applyRoleUI : « Admin » court + Prénom seul + synchro boîte 4 boutons
+        if (typeof applyRoleUI === 'function' && !applyRoleUI._v13Patched) {
+          const prevApplyRoleUI = applyRoleUI;
+          applyRoleUI = function v13PatchedApplyRoleUI() {
+            prevApplyRoleUI();
+            applyShortRoleAndFirstName();
+            syncFloatingDeclareWidgetUI();
+          };
+          applyRoleUI._v13Patched = true;
+        }
+
+        // Surcharge setAdherentDeclarationMode : affiche/masque la règle vs les 4 boutons
+        if (typeof window.setAdherentDeclarationMode === 'function' && !window.setAdherentDeclarationMode._v13Patched) {
+          const prevSetDecl = window.setAdherentDeclarationMode;
+          window.setAdherentDeclarationMode = function v13PatchedSetDecl(enabled) {
+            if (enabled) setAdherentPickMode('rpg');
+            prevSetDecl(enabled);
+            syncFloatingDeclareWidgetUI();
+          };
+          window.setAdherentDeclarationMode._v13Patched = true;
+        }
+
+        // Surcharge setAdherentPickMode & updateAdherentToolbarUI pour synchroniser l'état visuel des 4 boutons
+        if (typeof setAdherentPickMode === 'function' && !setAdherentPickMode._v13Patched) {
+          const prevSetPick = setAdherentPickMode;
+          setAdherentPickMode = function v13PatchedSetPick(mode) {
+            prevSetPick(mode);
+            syncFloatingDeclareWidgetUI();
+          };
+          setAdherentPickMode._v13Patched = true;
+        }
+
+        if (typeof updateAdherentToolbarUI === 'function' && !updateAdherentToolbarUI._v13Patched) {
+          const prevUpdateToolbar = updateAdherentToolbarUI;
+          updateAdherentToolbarUI = function v13PatchedUpdateToolbar() {
+            prevUpdateToolbar();
+            syncFloatingDeclareWidgetUI();
+          };
+          updateAdherentToolbarUI._v13Patched = true;
+        }
+
+        // Si l'adhérent clique sur « Déclaration Parcelles » dans le menu gauche sur mobile : fermer le menu pour libérer la carte
+        document.getElementById('btn-adh-big-declare')?.addEventListener('click', () => {
+          setTimeout(() => {
+            if (adherentSelectionEnabled) {
+              setAdherentPickMode('rpg');
+              if (typeof closeMobileSidebar === 'function') closeMobileSidebar();
+            } else {
+              adherentSelectedCadastre = [];
+              selectionLayerGroup?.clearLayers();
+              if (typeof updateAdherentToolbarUI === 'function') updateAdherentToolbarUI();
+            }
+            syncFloatingDeclareWidgetUI();
+          }, 20);
+        });
+
+        // Injection automatique du bouton « Déclarer » dans la fenêtre d'info d'une parcelle
+        if (map && !map._v13PopupDeclareBound) {
+          map._v13PopupDeclareBound = true;
+
+          map.on('popupclose', () => {
+            lastPopupClosedAt = Date.now();
+          });
+
+          map.on('popupopen', (e) => {
+            if (!isAdherent() || adherentSelectionEnabled || !e?.popup) return;
+            const popup = e.popup;
+            const el = popup.getElement?.();
+            if (!el) return;
+
+            // Cas A : Popup RPG IGN directe (couche Cultures RPG cochée)
+            if (popup._casdarTempRpgFeature) {
+              const btn = el.querySelector('.btn-popup-adh-declare');
+              if (btn && !btn._v13Bound) {
+                btn._v13Bound = true;
+                btn.addEventListener('click', (ev) => {
+                  ev.preventDefault();
+                  ev.stopPropagation();
+                  declareFromFeatureAndEnterMode(popup._casdarTempRpgFeature);
+                });
+              }
+              return;
+            }
+
+            // Cas B : Popup d'une parcelle assujettie au projet (prospectionLayerGroup)
+            if (!isLayerInsideGroup(popup._source, prospectionLayerGroup)) return;
+            if (el.querySelector('.btn-popup-adh-declare')) return;
+
+            const parcel = findProspectionParcelForPopup(popup);
+            if (!parcel || parcel.status === 'interdiction') return;
+
+            const contentRoot = el.querySelector('.leaflet-popup-content .select-text') || el.querySelector('.leaflet-popup-content');
+            if (!contentRoot) return;
+
+            const wrap = document.createElement('div');
+            wrap.className = 'px-3 pb-3 pt-1';
+            wrap.innerHTML = `
+              <button type="button"
+                class="btn-popup-adh-declare w-full py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-sm flex items-center justify-center gap-1.5 transition">
+                <i class="fa-solid fa-file-signature"></i>
+                <span>Déclarer</span>
+              </button>
+            `;
+            wrap.querySelector('button')?.addEventListener('click', (ev) => {
+              ev.preventDefault();
+              ev.stopPropagation();
+              declareFromProspectionParcel(parcel);
+            });
+            contentRoot.appendChild(wrap);
+            try { popup.update?.(); } catch (_) { /* ignore */ }
+          });
+        }
+
+        // En mode Consultation Adhérent : si la couche « Cultures RPG (IGN) » est cochée, un clic hors polygone affiche l'info RPG + bouton Déclarer
+        if (typeof handlePart3MapClick === 'function' && !handlePart3MapClick._v13RpgInfoPatched) {
+          const prevMapClick = handlePart3MapClick;
+          handlePart3MapClick = function v13PatchedMapClick(e) {
+            if (
+              isAdherent() &&
+              !adherentSelectionEnabled &&
+              !currentTool &&
+              measureMode === null &&
+              e?.latlng &&
+              map &&
+              mapLayers?.rpg &&
+              map.hasLayer(mapLayers.rpg) &&
+              Date.now() - lastPopupClosedAt > 250
+            ) {
+              inspectAndOfferDeclareIgnRpgAtLatLng(e.latlng);
+              return;
+            }
+            prevMapClick(e);
+          };
+          handlePart3MapClick._v13RpgInfoPatched = true;
+        }
+
+        // Retour automatique en mode Consultation une fois la demande d'adhésion envoyée
+        const adhModal = document.getElementById('modal-adhesion');
+        if (adhModal && !adhModal._v13ObserverBound) {
+          adhModal._v13ObserverBound = true;
+          new MutationObserver(() => {
+            if (
+              adhModal.classList.contains('hidden') &&
+              isAdherent() &&
+              adherentSelectionEnabled &&
+              Array.isArray(adherentSelectedCadastre) &&
+              adherentSelectedCadastre.length === 0
+            ) {
+              adherentSelectionEnabled = false;
+              if (typeof window.setAdherentDeclarationMode === 'function') {
+                window.setAdherentDeclarationMode(false);
+              }
+              syncFloatingDeclareWidgetUI();
+            }
+          }).observe(adhModal, { attributes: true, attributeFilter: ['class'] });
+        }
+
+        applyShortRoleAndFirstName();
+        syncFloatingDeclareWidgetUI();
+      }
+
+      if (document.readyState === 'loading') {
+        window.addEventListener('DOMContentLoaded', () => setTimeout(bindV13Hooks, 260));
+      } else {
+        setTimeout(bindV13Hooks, 260);
+      }
+    })();
   
   </script>
 </body>
