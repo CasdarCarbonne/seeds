@@ -11636,7 +11636,7 @@ window.moveParcelToTrash = async function moveParcelToTrash(parcelId) {
         layer._isHovered = true;
         layer.setStyle({
           color: '#ffffff',
-          weight: Math.max(2, (Number(layer.options.weight) || 2) + 2.5),
+          weight: Math.max(1, (Number(layer.options.weight) || 2) + 2.5),
           opacity: 1,
           fillOpacity: Math.min(0.85, (Number(layer.options.fillOpacity) || 0.5) + 0.16)
         });
@@ -14184,6 +14184,625 @@ window.moveParcelToTrash = async function moveParcelToTrash(parcelId) {
       }
       window.addEventListener('load', () => setTimeout(closeSearchAndLayersAccordions, 60));
     })();
+
+  // =========================================================================
+    // MODULE V10 : JOURNAL SÉPARÉ (ADHÉRENTS / ADMIN), COMMUNES ACTIF PAR DÉFAUT,
+    //              ANTI-DÉZOOM ONGLET, SURVOL FIXE, PUBLIC IGN V2 & LOTS EN MASSE
+    // =========================================================================
+    (function initCasdarV10Fixes() {
+      if (window._casdarV10Applied) return;
+      window._casdarV10Applied = true;
+
+      // Épaisseur fixe du contour blanc au passage de la souris (ne s'additionne plus)
+      const HOVER_FIXED_WEIGHT = 3.5;
+
+      let v10HoveredLayer = null;
+      let v10LastAutoFittedKey = null;
+      let v10ExplicitFitUntil = 0;
+      let v10ExplicitAdhToggle = false;
+      let v10LastAdhUid = null;
+
+      let v10AuditRoleTab = 'adherent'; // 'adherent' (par défaut) | 'admin'
+      let v10HideAdminBulkCreations = true;
+
+      // -----------------------------------------------------------------------
+      // POINT 4 : SURBRILLANCE D'ÉPAISSEUR FIXE & NETTOYAGE DES ÉTIQUETTES
+      // -----------------------------------------------------------------------
+      function resetSingleLayerHover(layer) {
+        if (!layer) return;
+        layer._isHovered = false;
+        const el = typeof layer.getElement === 'function' ? layer.getElement() : null;
+        if (el) el.classList.remove('casdar-parcel-hovered');
+        if (layer._casdarBaseStyle && currentTool !== 'merge') {
+          try { layer.setStyle(layer._casdarBaseStyle); } catch (_) { /* ignore */ }
+        }
+      }
+
+      window.purgeStuckMapTooltips = function purgeStuckMapTooltips() {
+        if (v10HoveredLayer) {
+          try { v10HoveredLayer.closeTooltip?.(); } catch (_) { /* ignore */ }
+          resetSingleLayerHover(v10HoveredLayer);
+          v10HoveredLayer = null;
+        }
+        [prospectionLayerGroup, interdictionLayerGroup, adhesionLayerGroup, selectionLayerGroup].forEach((fg) => {
+          if (!fg || typeof fg.eachLayer !== 'function') return;
+          fg.eachLayer((l) => {
+            try { l.closeTooltip?.(); } catch (_) { /* ignore */ }
+          });
+        });
+        const tpPane = map ? map.getPane('tooltipPane') : null;
+        if (tpPane) {
+          tpPane.querySelectorAll('.ilot-map-tooltip').forEach((node) => node.remove());
+        }
+      };
+
+      // Remplace la fonction globale de survol utilisée lors de l'ajout des parcelles
+      attachHoverHighlightToLayer = function cleanAttachHoverHighlightToLayer(layer) {
+        if (!layer) return;
+        if (typeof layer.eachLayer === 'function') {
+          layer.eachLayer((child) => attachHoverHighlightToLayer(child));
+          return;
+        }
+        if (typeof layer.setStyle !== 'function') return;
+
+        // Débrancher tout ancien écouteur de survol pour éviter les doublons
+        if (layer._casdarV10HoverBound) return;
+        layer.off('mouseover');
+        layer.off('mouseout');
+        layer._casdarHoverBound = true;
+        layer._casdarV10HoverBound = true;
+
+        // Mémoriser une seule fois le vrai style de repos (hors survol blanc)
+        const curCol = String(layer.options.color || '').toLowerCase();
+        const curWeight = Number(layer.options.weight) || 2;
+        if (!layer._casdarBaseStyle || (curCol !== '#ffffff' && curWeight <= 3)) {
+          layer._casdarBaseStyle = {
+            color: layer.options.color,
+            weight: curWeight <= 3 ? curWeight : 2,
+            opacity: layer.options.opacity ?? 1,
+            fillOpacity: layer.options.fillOpacity ?? 0.52,
+            dashArray: layer.options.dashArray || null
+          };
+        }
+
+        layer.on('mouseover', () => {
+          if (v10HoveredLayer && v10HoveredLayer !== layer) {
+            try { v10HoveredLayer.closeTooltip?.(); } catch (_) { /* ignore */ }
+            resetSingleLayerHover(v10HoveredLayer);
+          }
+          if (
+            !layer._isHovered &&
+            String(layer.options.color || '').toLowerCase() !== '#ffffff' &&
+            (Number(layer.options.weight) || 2) <= 3
+          ) {
+            layer._casdarBaseStyle = {
+              color: layer.options.color,
+              weight: Number(layer.options.weight) || 2,
+              opacity: layer.options.opacity ?? 1,
+              fillOpacity: layer.options.fillOpacity ?? 0.52,
+              dashArray: layer.options.dashArray || null
+            };
+          }
+
+          v10HoveredLayer = layer;
+          layer._isHovered = true;
+          const base = layer._casdarBaseStyle || { fillOpacity: 0.52 };
+          layer.setStyle({
+            color: '#ffffff',
+            weight: HOVER_FIXED_WEIGHT,
+            opacity: 1,
+            fillOpacity: Math.min(0.85, (Number(base.fillOpacity) || 0.52) + 0.15)
+          });
+          const el = typeof layer.getElement === 'function' ? layer.getElement() : null;
+          if (el) el.classList.add('casdar-parcel-hovered');
+          if (typeof layer.bringToFront === 'function') {
+            try { layer.bringToFront(); } catch (_) { /* ignore */ }
+          }
+        });
+
+        const clearThisLayer = () => {
+          try { layer.closeTooltip?.(); } catch (_) { /* ignore */ }
+          resetSingleLayerHover(layer);
+          if (v10HoveredLayer === layer) v10HoveredLayer = null;
+        };
+
+        layer.on('mouseout', clearThisLayer);
+        layer.on('click', clearThisLayer);
+        layer.on('remove', clearThisLayer);
+      };
+
+      // -----------------------------------------------------------------------
+      // POINT 6 : CHARGEMENT PAGINÉ SANS PLAFOND EN PUBLIC/ADHÉRENT + LOT EN MASSE
+      // -----------------------------------------------------------------------
+      async function fetchBboxParcelsAllPages(bboxArgs) {
+        const PAGE_SIZE = 1000;
+        let allRows = [];
+        let from = 0;
+
+        for (let page = 0; page < 20; page += 1) {
+          const query = supabaseClient.rpc('get_parcelles_in_bbox', bboxArgs);
+          if (typeof query.range !== 'function') {
+            const single = await query;
+            if (single.error) throw single.error;
+            return Array.isArray(single.data) ? single.data : [];
+          }
+          const { data, error } = await query.range(from, from + PAGE_SIZE - 1);
+          if (error) {
+            if (page === 0) {
+              const fallback = await supabaseClient.rpc('get_parcelles_in_bbox', bboxArgs);
+              if (fallback.error) throw fallback.error;
+              return Array.isArray(fallback.data) ? fallback.data : [];
+            }
+            break;
+          }
+          const batch = Array.isArray(data) ? data : [];
+          allRows = allRows.concat(batch);
+          if (batch.length < PAGE_SIZE) break;
+          from += PAGE_SIZE;
+        }
+        return allRows;
+      }
+
+      fetchParcelsFromCloud = async function v10FetchParcelsFromCloud(forceReload = true) {
+        if (!supabaseClient || !map) {
+          if (typeof renderParcelsOnMapAndList === 'function') renderParcelsOnMapAndList();
+          return;
+        }
+        if (!forceReload && isAdmin() && adminAllParcelsLoaded) return;
+
+        if (isFetchingParcels) {
+          if (forceReload) pendingForceParcelsReload = true;
+          return;
+        }
+        isFetchingParcels = true;
+        const refreshIcon = document.getElementById('icon-refresh-data');
+        refreshIcon?.classList.add('fa-spin');
+
+        try {
+          let loadedParcels = [];
+
+          if (isAdmin()) {
+            const [tableRows, contactRows] = await Promise.all([
+              fetchAllRowsPaginated('parcelles', 'id, user_id, status, family, deleted, updated_at, data', 'id'),
+              fetchAllRowsPaginated('adhesions_contacts', '*', 'parcelle_id').catch(() => [])
+            ]);
+            const contactsMap = new Map();
+            contactRows.forEach((c) => { if (c && c.parcelle_id) contactsMap.set(c.parcelle_id, c); });
+            loadedParcels = tableRows.map((r) => normalizeCloudParcelRow(r, contactsMap)).filter(Boolean);
+            adminAllParcelsLoaded = true;
+            computeFallbackGlobalSurfaces(loadedParcels);
+          } else {
+            adminAllParcelsLoaded = false;
+            const paddedBounds = map.getBounds().pad(0.20);
+            const bboxArgs = {
+              min_lat: Math.max(-90, paddedBounds.getSouth()),
+              min_lng: Math.max(-180, paddedBounds.getWest()),
+              max_lat: Math.min(90, paddedBounds.getNorth()),
+              max_lng: Math.min(180, paddedBounds.getEast())
+            };
+
+            let usedFallbackSelect = false;
+            const [bboxRows, ownList] = await Promise.all([
+              fetchBboxParcelsAllPages(bboxArgs).catch(async () => {
+                usedFallbackSelect = true;
+                return fetchAllRowsPaginated('parcelles', 'id, user_id, status, family, deleted, updated_at, data', 'id');
+              }),
+              isAdherent() ? loadAdherentOwnParcels() : Promise.resolve([]),
+              loadGlobalSurfaces()
+            ]);
+
+            if (usedFallbackSelect) {
+              loadedParcels = (bboxRows || [])
+                .map((r) => normalizeCloudParcelRow(r, null))
+                .filter((p) => p && p.status !== 'interdiction');
+              computeFallbackGlobalSurfaces(loadedParcels);
+            } else {
+              loadedParcels = (bboxRows || [])
+                .map((r) => normalizeCloudParcelRow(r, null))
+                .filter(Boolean);
+            }
+
+            if (isAdherent() && Array.isArray(ownList) && ownList.length > 0) {
+              const byId = new Map(loadedParcels.map((p) => [p.id, p]));
+              ownList.forEach((ownP) => byId.set(ownP.id, ownP));
+              loadedParcels = Array.from(byId.values());
+            }
+
+            if (uiState.showTrash && !usedFallbackSelect && currentUser) {
+              const { data: trashRows } = await supabaseClient
+                .from('parcelles')
+                .select('id, user_id, status, family, deleted, updated_at, data')
+                .eq('deleted', true);
+              if (Array.isArray(trashRows) && trashRows.length > 0) {
+                const seenIds = new Set(loadedParcels.map((p) => p.id));
+                trashRows.map((r) => normalizeCloudParcelRow(r, null)).filter(Boolean).forEach((tp) => {
+                  if (!seenIds.has(tp.id)) loadedParcels.push(tp);
+                });
+              }
+            }
+          }
+
+          parcels = loadedParcels;
+          parcelsById = new Map(parcels.map((p) => [p.id, p]));
+          const activeCount = parcels.filter((p) => !p.deleted).length;
+          setSupabaseBadgeState('ok', isAdmin() ? `Couloir chargé (${activeCount})` : 'Supabase synchronisé');
+
+          if (typeof refreshDynamicAdminSubfilters === 'function') refreshDynamicAdminSubfilters();
+          updateGlobalSurfacesUI();
+          if (typeof renderParcelsOnMapAndList === 'function') renderParcelsOnMapAndList();
+        } catch (err) {
+          console.error('Erreur chargement parcelles Supabase :', err);
+          setSupabaseBadgeState('error', 'Erreur lecture cloud');
+        } finally {
+          isFetchingParcels = false;
+          refreshIcon?.classList.remove('fa-spin');
+          if (pendingForceParcelsReload) {
+            pendingForceParcelsReload = false;
+            fetchParcelsFromCloud(true);
+          }
+        }
+      };
+
+      // Mise à jour en Lot découpée par paquets de 80 îlots (évite les blocages sur gros volumes)
+      async function handleChunkedBatchStatusApply(ev) {
+        if (!isAdmin() || !supabaseClient) return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+
+        const ids = Array.from(batchSelectedIds || []);
+        if (ids.length === 0) {
+          showToast('Cochez au moins un îlot dans la liste.', 'warning');
+          return;
+        }
+
+        const targetStatus = document.getElementById('batch-target-status')?.value || 'a_verifier';
+        const targetFamily = getStatusFamily(targetStatus);
+        const statusLabel = STATUS_CONFIG[targetStatus]?.label || targetStatus;
+        const CHUNK_SIZE = 80;
+        const nowIso = new Date().toISOString();
+
+        setMapStatusPill(`Mise à jour du lot (0 / ${ids.length})…`, true);
+        try {
+          for (let i = 0; i < ids.length; i += CHUNK_SIZE) {
+            const chunk = ids.slice(i, i + CHUNK_SIZE);
+            const patch = {
+              status: targetStatus,
+              family: targetFamily,
+              updated_at: nowIso,
+              ...(targetFamily === 'prospection' ? { user_id: null } : {})
+            };
+            const { error } = await supabaseClient.from('parcelles').update(patch).in('id', chunk);
+            if (error) throw error;
+            setMapStatusPill(`Mise à jour du lot (${Math.min(ids.length, i + CHUNK_SIZE)} / ${ids.length})…`, true);
+          }
+
+          if (['adhesion_validee', 'operationnel'].includes(targetStatus) && typeof reconcileProspectionUnderValidatedAdhesion === 'function') {
+            const validatedList = ids.map((id) => parcelsById.get(id)).filter(Boolean);
+            await reconcileProspectionUnderValidatedAdhesion(validatedList);
+          }
+
+          setMapStatusPill('');
+          batchSelectedIds.clear();
+          const cntEl = document.getElementById('batch-selected-count');
+          if (cntEl) cntEl.textContent = '0';
+          showToast(`${ids.length} îlot(s) passé(s) au statut « ${statusLabel} ».`, 'success');
+          await fetchParcelsFromCloud(true);
+        } catch (err) {
+          setMapStatusPill('');
+          showToast(`Échec de la mise à jour en lot : ${err.message || 'erreur réseau'}`, 'error');
+        }
+      }
+
+      async function handleChunkedBatchTrash(ev) {
+        if (!isAdmin() || !supabaseClient) return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+
+        const ids = Array.from(batchSelectedIds || []);
+        if (ids.length === 0) {
+          showToast('Cochez au moins un îlot à mettre à la corbeille.', 'warning');
+          return;
+        }
+
+        const confirmed = await confirmDialog({
+          title: `Mettre ${ids.length} îlot(s) à la corbeille ?`,
+          message: 'Les îlots cochés seront déplacés dans la corbeille.',
+          confirmText: 'Mettre à la corbeille',
+          danger: true
+        });
+        if (!confirmed) return;
+
+        const snapshotAdhesions = ids
+          .map((id) => parcelsById.get(id))
+          .filter((p) => p && !p.deleted && p.family === 'adhesion' && p.geometry)
+          .map((p) => JSON.parse(JSON.stringify(p)));
+
+        const CHUNK_SIZE = 80;
+        const nowIso = new Date().toISOString();
+        setMapStatusPill(`Mise à la corbeille (0 / ${ids.length})…`, true);
+
+        try {
+          for (let i = 0; i < ids.length; i += CHUNK_SIZE) {
+            const chunk = ids.slice(i, i + CHUNK_SIZE);
+            const { error } = await supabaseClient
+              .from('parcelles')
+              .update({ deleted: true, updated_at: nowIso })
+              .in('id', chunk);
+            if (error) throw error;
+          }
+
+          if (snapshotAdhesions.length > 0 && typeof maybeReturnFullParcelToProspection === 'function') {
+            for (const snap of snapshotAdhesions) {
+              await maybeReturnFullParcelToProspection(snap);
+            }
+          }
+
+          setMapStatusPill('');
+          batchSelectedIds.clear();
+          const cntEl = document.getElementById('batch-selected-count');
+          if (cntEl) cntEl.textContent = '0';
+          showToast(`${ids.length} îlot(s) déplacé(s) dans la corbeille.`, 'info');
+          await fetchParcelsFromCloud(true);
+        } catch (err) {
+          setMapStatusPill('');
+          showToast(`Échec de la mise à la corbeille en lot : ${err.message || 'erreur réseau'}`, 'error');
+        }
+      }
+
+      // -----------------------------------------------------------------------
+      // POINT 1 : SÉPARATION DE L'HISTORIQUE ADHÉRENTS vs ÉQUIPE (ADMIN)
+      // -----------------------------------------------------------------------
+      function ensureAuditModalRoleTabs() {
+        const modal = document.getElementById('modal-audit-log');
+        const filterTabs = document.getElementById('audit-filter-tabs');
+        if (!modal || !filterTabs || document.getElementById('audit-role-switch-bar')) return;
+
+        const roleBar = document.createElement('div');
+        roleBar.id = 'audit-role-switch-bar';
+        roleBar.className = 'px-3.5 py-2.5 bg-slate-100 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs';
+        roleBar.innerHTML = `
+          <div class="inline-flex items-center p-1 rounded-xl bg-white border border-slate-300 shadow-2xs gap-1">
+            <button type="button" id="btn-audit-role-adherent"
+              class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-extrabold flex items-center gap-1.5 transition">
+              <i class="fa-solid fa-tractor"></i>
+              <span>Activité Adhérents</span>
+            </button>
+            <button type="button" id="btn-audit-role-admin"
+              class="px-3 py-1.5 rounded-lg text-slate-700 hover:bg-slate-100 font-bold flex items-center gap-1.5 transition">
+              <i class="fa-solid fa-user-shield text-amber-500"></i>
+              <span>Activité Équipe (Admin)</span>
+            </button>
+          </div>
+
+          <label id="lbl-audit-hide-bulk" class="hidden items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer bg-white px-2.5 py-1.5 rounded-lg border border-slate-300">
+            <input id="chk-audit-hide-bulk" type="checkbox" checked class="rounded text-amber-600 focus:ring-amber-500" />
+            <span>Masquer les imports / créations en masse</span>
+          </label>
+        `;
+
+        filterTabs.closest('div.p-3\\.5')?.insertAdjacentElement('beforebegin', roleBar);
+
+        const updateRoleButtonsUI = () => {
+          const btnAdh = document.getElementById('btn-audit-role-adherent');
+          const btnAdm = document.getElementById('btn-audit-role-admin');
+          const lblBulk = document.getElementById('lbl-audit-hide-bulk');
+          const isAdhTab = v10AuditRoleTab === 'adherent';
+
+          if (btnAdh) {
+            btnAdh.className = isAdhTab
+              ? 'px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-extrabold flex items-center gap-1.5 transition'
+              : 'px-3 py-1.5 rounded-lg text-slate-700 hover:bg-slate-100 font-bold flex items-center gap-1.5 transition';
+          }
+          if (btnAdm) {
+            btnAdm.className = !isAdhTab
+              ? 'px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-extrabold flex items-center gap-1.5 transition'
+              : 'px-3 py-1.5 rounded-lg text-slate-700 hover:bg-slate-100 font-bold flex items-center gap-1.5 transition';
+          }
+          if (lblBulk) {
+            lblBulk.classList.toggle('hidden', isAdhTab);
+            lblBulk.classList.toggle('inline-flex', !isAdhTab);
+          }
+        };
+
+        document.getElementById('btn-audit-role-adherent')?.addEventListener('click', () => {
+          v10AuditRoleTab = 'adherent';
+          updateRoleButtonsUI();
+          fetchSeparatedAuditRows();
+        });
+
+        document.getElementById('btn-audit-role-admin')?.addEventListener('click', () => {
+          v10AuditRoleTab = 'admin';
+          updateRoleButtonsUI();
+          fetchSeparatedAuditRows();
+        });
+
+        document.getElementById('chk-audit-hide-bulk')?.addEventListener('change', (ev) => {
+          v10HideAdminBulkCreations = Boolean(ev.target.checked);
+          fetchSeparatedAuditRows();
+        });
+      }
+
+      async function fetchSeparatedAuditRows() {
+        if (!isAdmin() || !supabaseClient) return;
+        const listEl = document.getElementById('audit-log-list');
+        if (listEl) listEl.innerHTML = '<p class="text-center text-slate-400 py-8">Chargement de l’historique…</p>';
+
+        try {
+          let query = supabaseClient
+            .from('parcelles_historique')
+            .select('*');
+
+          if (v10AuditRoleTab === 'adherent') {
+            query = query.eq('actor_role', 'adherent');
+          } else {
+            query = query.neq('actor_role', 'adherent');
+            if (v10HideAdminBulkCreations) {
+              query = query.neq('action', 'creation');
+            }
+          }
+
+          const { data, error } = await query
+            .order('created_at', { ascending: false })
+            .limit(250);
+
+          if (error) throw error;
+          auditRowsCache = Array.isArray(data) ? data : [];
+          renderAuditLogList();
+        } catch (err) {
+          if (listEl) {
+            listEl.innerHTML = `<div class="rounded-xl bg-amber-50 border border-amber-300 p-4 text-xs text-amber-900">
+              <strong>Erreur lecture journal :</strong> ${escapeHtml(err.message || '')}
+            </div>`;
+          }
+        }
+      }
+
+      openAuditLogModal = async function v10OpenAuditLogModal() {
+        if (!isAdmin() || !supabaseClient) return;
+        ensureAuditModalRoleTabs();
+        openModal('modal-audit-log');
+        await fetchSeparatedAuditRows();
+      };
+
+      // -----------------------------------------------------------------------
+      // BRANCHEMENTS APRÈS INITIALISATION DES MODULES V8 & V9
+      // -----------------------------------------------------------------------
+      function applyLateBindings() {
+        // Rebrancher les couches déjà affichées sur le nouveau système de survol fixe
+        [prospectionLayerGroup, interdictionLayerGroup, adhesionLayerGroup].forEach((fg) => {
+          if (!fg || typeof fg.eachLayer !== 'function') return;
+          fg.eachLayer((l) => {
+            l._casdarV10HoverBound = false;
+            attachHoverHighlightToLayer(l);
+          });
+        });
+
+        if (map && !map._casdarV10TooltipCleanupBound) {
+          map._casdarV10TooltipCleanupBound = true;
+          map.on('popupopen zoomstart', () => window.purgeStuckMapTooltips());
+        }
+
+        // Nettoyer les étiquettes orphelines avant chaque redessin de la carte
+        if (typeof renderParcelsOnMapAndList === 'function' && !renderParcelsOnMapAndList._v10TooltipPatched) {
+          const prevRender = renderParcelsOnMapAndList;
+          renderParcelsOnMapAndList = function v10PatchedRender() {
+            window.purgeStuckMapTooltips();
+            prevRender();
+          };
+          renderParcelsOnMapAndList._v10TooltipPatched = true;
+        }
+
+        // POINT 3 : Bloquer le dézoom intempestif au retour sur l'onglet internet
+        if (typeof fitMapToActiveCouloir === 'function' && !fitMapToActiveCouloir._v10Guarded) {
+          const prevFit = fitMapToActiveCouloir;
+          fitMapToActiveCouloir = function v10GuardedFitCouloir() {
+            const now = Date.now();
+            const sessionKey = currentUser?.id ? `user_${currentUser.id}` : 'visitor';
+            if (now <= v10ExplicitFitUntil) {
+              v10LastAutoFittedKey = sessionKey;
+              prevFit();
+              return;
+            }
+            if (v10LastAutoFittedKey === sessionKey) {
+              return; // Même utilisateur au retour sur l'onglet : on conserve son zoom actuel
+            }
+            v10LastAutoFittedKey = sessionKey;
+            prevFit();
+          };
+          fitMapToActiveCouloir._v10Guarded = true;
+        }
+
+        // Autoriser le recadrage uniquement sur clic volontaire de l'utilisateur
+        document.addEventListener('click', (ev) => {
+          if (ev.target.closest('[data-zoom-target="couloir"], #btn-couloir-fit-15, #btn-couloir-reset, [data-couloir-pick], #btn-couloir-save-new')) {
+            v10ExplicitFitUntil = Date.now() + 4000;
+          }
+          if (ev.target.closest('#btn-adh-big-declare, #btn-logout')) {
+            v10ExplicitAdhToggle = true;
+            setTimeout(() => { v10ExplicitAdhToggle = false; }, 600);
+          }
+        }, true);
+
+        // Éviter aussi de refermer le mode Déclaration d'un adhérent quand il change d'onglet internet
+        if (typeof window.setAdherentDeclarationMode === 'function' && !window.setAdherentDeclarationMode._v10Guarded) {
+          const prevSetDecl = window.setAdherentDeclarationMode;
+          window.setAdherentDeclarationMode = function v10GuardedSetDecl(enabled) {
+            const uid = currentUser?.id || null;
+            if (!enabled && uid && uid === v10LastAdhUid && adherentSelectionEnabled && !v10ExplicitAdhToggle) {
+              return;
+            }
+            v10LastAdhUid = uid;
+            prevSetDecl(enabled);
+          };
+          window.setAdherentDeclarationMode._v10Guarded = true;
+        }
+
+        // POINT 5 : En mode Public (Visiteur), ne conserver que Carte IGN v2 dans les fonds IGN
+        if (typeof applyRoleLayersAndProfilePreferences === 'function' && !applyRoleLayersAndProfilePreferences._v10PublicIgnOnly) {
+          const prevApplyPrefs = applyRoleLayersAndProfilePreferences;
+          applyRoleLayersAndProfilePreferences = function v10PatchedApplyPrefs() {
+            prevApplyPrefs();
+            const visitor = typeof isVisitor === 'function' ? isVisitor() : !currentUser;
+
+            // Masquer tous les autres fonds et référentiels IGN pour le Public
+            ['layer-card-ortho', 'layer-card-osm', 'layer-card-rpg', 'layer-card-cadastre', 'layer-card-routes'].forEach((cardId) => {
+              document.getElementById(cardId)?.classList.toggle('hidden', visitor);
+            });
+
+            const planToggle = document.getElementById('layer-toggle-planign');
+            if (visitor && map) {
+              ['ortho', 'osm', 'rpg', 'cadastre', 'routes', 'uas'].forEach((k) => {
+                const lyr = mapLayers?.[k];
+                if (lyr && map.hasLayer(lyr)) map.removeLayer(lyr);
+                const chk = document.getElementById(`layer-toggle-${k}`);
+                if (chk) chk.checked = false;
+              });
+              if (mapLayers?.planign) {
+                if (!map.hasLayer(mapLayers.planign)) map.addLayer(mapLayers.planign);
+                if (typeof mapLayers.planign.setOpacity === 'function') mapLayers.planign.setOpacity(1);
+              }
+              if (planToggle) {
+                planToggle.checked = true;
+                planToggle.disabled = true;
+              }
+            } else if (planToggle) {
+              planToggle.disabled = false;
+            }
+          };
+          applyRoleLayersAndProfilePreferences._v10PublicIgnOnly = true;
+          applyRoleLayersAndProfilePreferences();
+        }
+
+        // POINT 1 : Intercepter le clic sur le bouton Journal pour ouvrir la version séparée Adhérents / Admin
+        document.getElementById('btn-open-audit-log')?.addEventListener('click', (ev) => {
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          openAuditLogModal();
+        }, true);
+
+        // POINT 6 : Intercepter les boutons du mode Lot pour découper par paquets de 80 îlots
+        document.getElementById('btn-batch-apply-status')?.addEventListener('click', handleChunkedBatchStatusApply, true);
+        document.getElementById('btn-batch-trash')?.addEventListener('click', handleChunkedBatchTrash, true);
+
+        // POINT 2 : Activer le bouton « Communes » (regroupement par commune) par défaut à l'ouverture
+        const btnCommuneTree = document.getElementById('btn-toggle-commune-tree');
+        if (btnCommuneTree && !uiState.groupByCommune) {
+          btnCommuneTree.click();
+          if (!uiState.groupByCommune) {
+            uiState.groupByCommune = true;
+            btnCommuneTree.setAttribute('aria-pressed', 'true');
+            if (typeof renderParcelsOnMapAndList === 'function') renderParcelsOnMapAndList();
+          }
+        }
+      }
+
+      if (document.readyState === 'loading') {
+        window.addEventListener('DOMContentLoaded', () => setTimeout(applyLateBindings, 140));
+      } else {
+        setTimeout(applyLateBindings, 140);
+      }
+    })();
+  
   </script>
 </body>
 </html>
