@@ -225,7 +225,7 @@
           <div class="flex items-center gap-2">
             <h1 class="text-sm sm:text-base font-extrabold tracking-tight text-white truncate">CASDAR Carbonne</h1>
             <span class="hidden xl:inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/30">
-              SIG Participatif
+              L'autoroute de la pluie
             </span>
           </div>
           <p class="text-[11px] text-slate-400 truncate hidden sm:block">Montbernard · Le Fousseret · Carbonne · Auterive</p>
@@ -377,128 +377,147 @@
           </div>
         </section>
 
-        <!-- BARRE D'OUTILS ADHÉRENT HYBRIDE (VERT : RPG PAR DÉFAUT + CADASTRE HORS PAC) -->
+        <!-- BARRE D'OUTILS ADHÉRENT : MODE INFORMATION PAR DÉFAUT + GROS BOUTON DÉCLARATION -->
         <section id="adherent-toolbar" class="hidden p-3 bg-emerald-50/70 space-y-2.5">
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-1.5">
-              <span class="w-2 h-2 rounded-full bg-emerald-600"></span>
-              <h2 class="text-xs font-bold uppercase tracking-wider text-emerald-950">Ma sélection parcellaire</h2>
-            </div>
-            <label class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-800 cursor-pointer">
-              <input id="adh-select-toggle" type="checkbox" checked class="rounded text-emerald-600 focus:ring-emerald-500" />
-              <span>Sélection active</span>
-            </label>
-          </div>
+          <input id="adh-select-toggle" type="checkbox" class="hidden" />
 
-          <!-- Sélecteur Mode Hybride -->
-          <div class="grid grid-cols-2 gap-1 bg-emerald-100/80 p-1 rounded-xl border border-emerald-200 text-[11px] font-bold">
-            <button id="btn-adh-mode-rpg" type="button"
-              class="py-1.5 px-2 rounded-lg bg-emerald-600 text-white shadow-2xs flex items-center justify-center gap-1.5 transition">
-              <i class="fa-solid fa-wheat-awn text-[10px]"></i>
-              <span>Îlot PAC / RPG</span>
-            </button>
-            <button id="btn-adh-mode-cadastre" type="button"
-              class="py-1.5 px-2 rounded-lg text-emerald-900 hover:bg-white/70 flex items-center justify-center gap-1.5 transition">
-              <i class="fa-solid fa-border-all text-[10px]"></i>
-              <span>Cadastre (hors PAC)</span>
-            </button>
-          </div>
+          <button id="btn-adh-big-declare" type="button"
+            class="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-extrabold shadow-md flex items-center justify-center gap-2.5 transition">
+            <i class="fa-solid fa-plus-circle text-base"></i>
+            <span>Déclaration Parcelles</span>
+          </button>
 
-          <div class="bg-white rounded-xl border border-emerald-200 p-2.5 shadow-2xs">
-            <div class="flex items-center justify-between text-xs">
-              <div>
-                <span class="text-slate-500">Éléments choisis :</span>
-                <strong id="adh-selected-count" class="ml-1 text-slate-900 font-bold">0</strong>
-              </div>
-              <div>
-                <span class="text-slate-500">Surface :</span>
-                <strong id="adh-selected-area" class="ml-1 text-emerald-700 font-extrabold">0,00 ha</strong>
-              </div>
+          <p id="adh-info-mode-banner" class="rounded-xl bg-white border border-emerald-200 px-3 py-2 text-[11px] text-slate-700 leading-snug flex items-start gap-2">
+            <i class="fa-solid fa-circle-info text-emerald-600 mt-0.5 shrink-0"></i>
+            <span><strong>Mode Information actif :</strong> cliquez sur une parcelle de la carte pour consulter ses infos. Cliquez sur <strong>Déclaration Parcelles</strong> ci-dessus pour engager de nouveaux terrains.</span>
+          </p>
+
+          <div id="adh-declaration-panel" class="hidden space-y-2.5 pt-1">
+            <!-- Sélecteur unique Mode Hybride -->
+            <div class="grid grid-cols-2 gap-1 bg-white p-1 rounded-xl border border-emerald-200 text-[11px] font-bold">
+              <button id="btn-adh-mode-rpg" type="button" data-adh-pick-mode="rpg"
+                class="py-1.5 px-2 rounded-lg bg-emerald-600 text-white shadow-2xs flex items-center justify-center gap-1.5 transition">
+                <i class="fa-solid fa-wheat-awn text-[10px]"></i>
+                <span>Îlot PAC / RPG</span>
+              </button>
+              <button id="btn-adh-mode-cadastre" type="button" data-adh-pick-mode="cadastre"
+                class="py-1.5 px-2 rounded-lg text-slate-600 hover:bg-slate-100 flex items-center justify-center gap-1.5 transition">
+                <i class="fa-solid fa-border-all text-[10px]"></i>
+                <span>Cadastre (hors PAC)</span>
+              </button>
             </div>
 
-            <div id="adh-selected-chips" class="hidden mt-2 pt-2 border-t border-slate-100 flex flex-wrap gap-1 max-h-24 overflow-y-auto"></div>
+            <div class="bg-white rounded-xl border border-emerald-200 p-2.5 shadow-2xs">
+              <div class="flex items-center justify-between text-xs">
+                <div>
+                  <span class="text-slate-500">Éléments choisis :</span>
+                  <strong id="adh-selected-count" class="ml-1 text-slate-900 font-bold">0</strong>
+                </div>
+                <div>
+                  <span class="text-slate-500">Surface :</span>
+                  <strong id="adh-selected-area" class="ml-1 text-emerald-700 font-extrabold">0,00 ha</strong>
+                </div>
+              </div>
 
-            <p id="adh-selection-hint" class="text-[11px] text-slate-500 mt-1.5 leading-tight">
-              Mode RPG actif : cliquez en 1 clic sur votre champ agricole. Pour un terrain non déclaré à la PAC, basculez sur « Cadastre (hors PAC) ».
-            </p>
-          </div>
+              <div id="adh-selected-chips" class="hidden mt-2 pt-2 border-t border-slate-100 flex flex-wrap gap-1 max-h-24 overflow-y-auto"></div>
 
-          <div class="flex items-center gap-2">
-            <button id="btn-adh-clear-selection" type="button" disabled
-              class="px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-45 disabled:pointer-events-none text-xs font-semibold text-slate-700 flex items-center justify-center gap-1.5 transition">
-              <i class="fa-solid fa-broom text-xs"></i>
-              <span>Vider</span>
-            </button>
-            <button id="btn-adh-open-form" type="button" disabled
-              class="flex-1 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 disabled:pointer-events-none text-white text-xs font-bold shadow-sm flex items-center justify-center gap-1.5 transition">
-              <i class="fa-solid fa-paper-plane text-xs"></i>
-              <span>Valider ma demande</span>
-            </button>
+              <p id="adh-selection-hint" class="text-[11px] text-slate-500 mt-1.5 leading-tight">
+                Mode Parcelle PAC (RPG) : cliquez en 1 clic sur votre champ déclaré à la PAC. Pour un terrain hors PAC, basculez sur « Cadastre (hors PAC) ».
+              </p>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <button id="btn-adh-clear-selection" type="button" disabled
+                class="px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-45 disabled:pointer-events-none text-xs font-semibold text-slate-700 flex items-center justify-center gap-1.5 transition">
+                <i class="fa-solid fa-broom text-xs"></i>
+                <span>Vider</span>
+              </button>
+              <button id="btn-adh-open-form" type="button" disabled
+                class="flex-1 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 disabled:pointer-events-none text-white text-xs font-bold shadow-sm flex items-center justify-center gap-1.5 transition">
+                <i class="fa-solid fa-paper-plane text-xs"></i>
+                <span>Valider ma demande</span>
+              </button>
+            </div>
           </div>
         </section>
-
-        <!-- BARRE D'OUTILS ÉQUIPE (ADMIN) -->
+        
+        <!-- BARRE D'OUTILS ÉQUIPE (ADMIN) — REPLIABLE + RPG+ + SAUVEGARDES COULOIR -->
         <section id="admin-toolbar" class="hidden p-3 bg-white space-y-2.5">
-          <div class="flex items-center justify-between">
+          <div id="admin-toolbar-header" class="flex items-center justify-between cursor-pointer select-none">
             <h2 class="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
               <i class="fa-solid fa-compass-drafting text-amber-500"></i>
               <span>Outils Équipe</span>
             </h2>
-            <span id="admin-active-tool-badge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
-              Navigation
-            </span>
+            <div class="flex items-center gap-1.5">
+              <span id="admin-active-tool-badge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                Navigation
+              </span>
+              <button id="btn-toggle-admin-tools" type="button" title="Réduire / développer les outils Équipe"
+                class="w-6 h-6 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-500 flex items-center justify-center transition">
+                <i id="icon-toggle-admin-tools" class="fa-solid fa-chevron-up text-[10px] transition-transform"></i>
+              </button>
+            </div>
           </div>
 
-          <div class="grid grid-cols-2 gap-1.5">
-            <button id="btn-tool-cadastre" type="button" data-admin-tool="cadastre"
-              class="admin-tool-btn px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-sky-50 hover:border-sky-300 text-slate-800 text-xs font-semibold flex items-center gap-2 transition">
-              <i class="fa-solid fa-vector-square text-sky-600"></i>
-              <span>Cadastre+</span>
-            </button>
+          <div id="admin-toolbar-body" class="space-y-2.5">
+            <div class="grid grid-cols-2 gap-1.5">
+              <button id="btn-tool-cadastre" type="button" data-admin-tool="cadastre"
+                class="admin-tool-btn px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-sky-50 hover:border-sky-300 text-slate-800 text-xs font-semibold flex items-center gap-2 transition">
+                <i class="fa-solid fa-vector-square text-sky-600"></i>
+                <span>Cadastre+</span>
+              </button>
 
-            <button id="btn-tool-draw" type="button" data-admin-tool="draw"
-              class="admin-tool-btn px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-sky-50 hover:border-sky-300 text-slate-800 text-xs font-semibold flex items-center gap-2 transition">
-              <i class="fa-solid fa-draw-polygon text-blue-600"></i>
-              <span>Tracer îlot</span>
-            </button>
+              <button id="btn-tool-rpg-plus" type="button" data-admin-tool="rpg_plus"
+                title="Créer un îlot (Prospection ou Adhésion pour un adhérent) en cliquant sur un ou plusieurs îlots PAC / RPG"
+                class="admin-tool-btn px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-emerald-50 hover:border-emerald-300 text-slate-800 text-xs font-semibold flex items-center gap-2 transition">
+                <i class="fa-solid fa-wheat-awn text-emerald-600"></i>
+                <span>RPG+</span>
+              </button>
 
-            <button id="btn-tool-merge" type="button" data-admin-tool="merge"
-              class="admin-tool-btn px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-indigo-50 hover:border-indigo-300 text-slate-800 text-xs font-semibold flex items-center gap-2 transition">
-              <i class="fa-solid fa-object-group text-indigo-600"></i>
-              <span>Regrouper</span>
-            </button>
+              <button id="btn-tool-draw" type="button" data-admin-tool="draw"
+                class="admin-tool-btn px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-sky-50 hover:border-sky-300 text-slate-800 text-xs font-semibold flex items-center gap-2 transition">
+                <i class="fa-solid fa-draw-polygon text-blue-600"></i>
+                <span>Tracer îlot</span>
+              </button>
 
-            <button id="btn-tool-inspect-rpg" type="button" data-admin-tool="inspect_rpg"
-              class="admin-tool-btn px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-teal-50 hover:border-teal-300 text-slate-800 text-xs font-semibold flex items-center gap-2 transition">
-              <i class="fa-solid fa-wheat-awn text-teal-600"></i>
-              <span>Inspecter RPG</span>
-            </button>
+              <button id="btn-tool-merge" type="button" data-admin-tool="merge"
+                class="admin-tool-btn px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-indigo-50 hover:border-indigo-300 text-slate-800 text-xs font-semibold flex items-center gap-2 transition">
+                <i class="fa-solid fa-object-group text-indigo-600"></i>
+                <span>Regrouper</span>
+              </button>
 
-            <button id="btn-tool-couloir" type="button" data-admin-tool="couloir_edit"
-              class="admin-tool-btn px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-amber-50 hover:border-amber-300 text-slate-800 text-xs font-semibold flex items-center gap-2 transition">
-              <i class="fa-solid fa-route text-amber-600"></i>
-              <span>Zone Couloir</span>
-            </button>
+              <button id="btn-tool-inspect-rpg" type="button" data-admin-tool="inspect_rpg"
+                class="admin-tool-btn px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-teal-50 hover:border-teal-300 text-slate-800 text-xs font-semibold flex items-center gap-2 transition">
+                <i class="fa-solid fa-magnifying-glass-chart text-teal-600"></i>
+                <span>Inspecter RPG</span>
+              </button>
 
-            <button id="btn-open-rpg-importer" type="button"
-              class="px-2.5 py-2 rounded-lg border border-sky-300 bg-sky-50 hover:bg-sky-600 text-sky-900 hover:text-white text-xs font-bold flex items-center gap-2 transition">
-              <i class="fa-solid fa-cloud-arrow-down"></i>
-              <span>Importer RPG</span>
-            </button>
+              <button id="btn-tool-couloir" type="button" data-admin-tool="couloir_edit"
+                class="admin-tool-btn px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-amber-50 hover:border-amber-300 text-slate-800 text-xs font-semibold flex items-center gap-2 transition">
+                <i class="fa-solid fa-route text-amber-600"></i>
+                <span>Zone Couloir</span>
+              </button>
+
+              <button id="btn-open-rpg-importer" type="button"
+                class="col-span-2 px-2.5 py-2 rounded-lg border border-sky-300 bg-sky-50 hover:bg-sky-600 text-sky-900 hover:text-white text-xs font-bold flex items-center justify-center gap-2 transition">
+                <i class="fa-solid fa-cloud-arrow-down"></i>
+                <span>Importer RPG par commune</span>
+              </button>
+            </div>
+
+            <!-- Barre rapide d'annulation du dernier import RPG -->
+            <div id="admin-undo-import-bar" class="hidden rounded-xl bg-amber-50 border border-amber-300 p-2 flex items-center justify-between gap-2 text-[11px]">
+              <span class="text-amber-950 font-semibold truncate">
+                Dernier lot RPG : <strong id="undo-last-import-count">0</strong> îlot(s)
+              </span>
+              <button id="btn-undo-last-import" type="button"
+                class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-red-600 text-white font-bold shrink-0 transition">
+                <i class="fa-solid fa-rotate-left mr-1"></i>Annuler import
+              </button>
+            </div>
           </div>
 
-          <!-- Barre rapide d'annulation du dernier import RPG -->
-          <div id="admin-undo-import-bar" class="hidden rounded-xl bg-amber-50 border border-amber-300 p-2 flex items-center justify-between gap-2 text-[11px]">
-            <span class="text-amber-950 font-semibold truncate">
-              Dernier lot RPG : <strong id="undo-last-import-count">0</strong> îlot(s)
-            </span>
-            <button id="btn-undo-last-import" type="button"
-              class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-red-600 text-white font-bold shrink-0 transition">
-              <i class="fa-solid fa-rotate-left mr-1"></i>Annuler import
-            </button>
-          </div>
-
-          <!-- Aide contextuelle des outils Admin -->
+          <!-- Aide contextuelle des outils Admin (toujours visible quand un outil est actif) -->
           <div id="admin-tool-help" class="hidden rounded-xl bg-slate-900 text-slate-100 p-3 space-y-2.5 shadow-sm">
             <div class="flex items-start justify-between gap-2">
               <div class="space-y-0.5">
@@ -508,7 +527,7 @@
               <span id="tool-help-meta" class="text-[11px] font-bold px-2 py-0.5 rounded bg-slate-800 text-sky-300 shrink-0">0</span>
             </div>
 
-            <!-- Cadastre+ avec affichage direct de la surface à gauche (#14.1) -->
+            <!-- Cadastre+ -->
             <div id="tool-actions-cadastre" class="hidden space-y-2">
               <div class="rounded-lg bg-slate-800 border border-slate-700 px-2.5 py-1.5 flex items-center justify-between text-xs">
                 <span class="text-slate-300">Surface sélectionnée :</span>
@@ -519,11 +538,33 @@
                   class="flex-1 px-2.5 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-bold transition">
                   <i class="fa-solid fa-plus mr-1"></i>Prospection
                 </button>
-                <button id="btn-cadastre-adh-ilot" type="button"
-                  class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition">
+                <button id="btn-cadastre-adh-ilot" type="button" title="Déclarer ces parcelles pour le compte d'un adhérent"
+                  class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition">
                   Adhésion
                 </button>
                 <button id="btn-cadastre-clear" type="button"
+                  class="px-2.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-medium transition">
+                  Vider
+                </button>
+              </div>
+            </div>
+
+            <!-- RPG+ (Création Prospection ou Déclaration pour un Adhérent) -->
+            <div id="tool-actions-rpg-plus" class="hidden space-y-2">
+              <div class="rounded-lg bg-slate-800 border border-slate-700 px-2.5 py-1.5 flex items-center justify-between text-xs">
+                <span class="text-slate-300">Surface PAC choisie :</span>
+                <strong id="rpg-admin-live-ha" class="text-emerald-300 font-extrabold">0,00 ha (0 îlot)</strong>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <button id="btn-rpg-create-ilot" type="button"
+                  class="flex-1 px-2.5 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-bold transition">
+                  <i class="fa-solid fa-plus mr-1"></i>Prospection
+                </button>
+                <button id="btn-rpg-adh-ilot" type="button" title="Déclarer cet îlot RPG pour un adhérent"
+                  class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition">
+                  Adhésion
+                </button>
+                <button id="btn-rpg-clear" type="button"
                   class="px-2.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-medium transition">
                   Vider
                 </button>
@@ -568,8 +609,20 @@
               </button>
             </div>
 
-            <!-- Réglage interactif du Couloir en Admin (#1) -->
-            <div id="tool-actions-couloir" class="hidden space-y-2 text-xs">
+            <!-- Découpe polygone -->
+            <div id="tool-actions-cutout" class="hidden flex items-center gap-1.5">
+              <button id="btn-cutout-finish" type="button"
+                class="flex-1 px-2.5 py-1.5 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-bold transition">
+                <i class="fa-solid fa-scissors mr-1"></i>Extraire en nouvel îlot
+              </button>
+              <button id="btn-cutout-undo" type="button" title="Retirer le dernier point"
+                class="px-2.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-medium transition">
+                <i class="fa-solid fa-rotate-left"></i>
+              </button>
+            </div>
+
+            <!-- Réglage interactif du Couloir + Sauvegardes collaboratives entre Admins -->
+            <div id="tool-actions-couloir" class="hidden space-y-2.5 text-xs">
               <div>
                 <div class="flex items-center justify-between text-[11px] mb-1">
                   <span class="text-slate-300">Demi-largeur (rayon) :</span>
@@ -577,21 +630,48 @@
                 </div>
                 <input id="couloir-radius-slider" type="range" min="1" max="20" step="0.5" value="5.5" class="gis-slider w-full" />
               </div>
-              <div class="flex items-center gap-1.5">
-                <input id="couloir-add-commune-input" type="text" placeholder="Ajouter commune (ex: 31430)"
-                  class="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-white text-xs outline-none" />
-                <button id="btn-couloir-add-commune" type="button"
-                  class="px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs">
-                  + Axe
-                </button>
+
+              <div class="relative">
+                <div class="flex items-center gap-1.5">
+                  <input id="couloir-add-commune-input" type="text" autocomplete="off" placeholder="Code postal ou ville (ex : 31430)"
+                    class="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-white text-xs outline-none focus:border-amber-400" />
+                  <button id="btn-couloir-add-commune" type="button"
+                    class="px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shrink-0">
+                    + Axe
+                  </button>
+                </div>
+                <ul id="couloir-commune-suggestions"
+                  class="hidden absolute left-0 right-0 top-full mt-1 z-40 rounded-lg border border-slate-700 bg-slate-900 divide-y divide-slate-800 max-h-36 overflow-y-auto shadow-xl text-[11px]"></ul>
               </div>
+
               <p class="text-[10px] text-slate-400 leading-tight">
-                Astuce : glissez les pastilles orange sur la carte pour ajuster l'axe, clic sur la carte pour ajouter un point, clic droit sur une pastille pour la retirer.
+                Glissez les pastilles orange pour ajuster l'axe, clic carte ou point bleu pour ajouter, clic droit sur une pastille orange pour la retirer.
               </p>
+
               <button id="btn-couloir-reset" type="button"
-                class="w-full px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 text-[11px] font-semibold">
-                Réinitialiser l'axe direct par défaut
+                class="w-full px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 text-[11px] font-semibold transition">
+                Réinitialiser le tracé direct (5,5 km)
               </button>
+
+              <!-- Sauvegardes & propositions des Admins -->
+              <div class="pt-2 border-t border-slate-800 space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="text-[11px] font-extrabold text-sky-300">Propositions sauvegardées (Équipe)</span>
+                  <button id="btn-couloir-fit-15" type="button" title="Recadrer la carte à +15% sur ce couloir"
+                    class="text-[10px] font-semibold text-amber-300 hover:underline">
+                    Cadrer +15%
+                  </button>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <input id="couloir-save-name-input" type="text" placeholder="Nom de ma proposition…"
+                    class="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-white text-[11px] outline-none focus:border-sky-400" />
+                  <button id="btn-couloir-save-new" type="button" title="Enregistrer ce tracé comme nouvelle proposition"
+                    class="px-2.5 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-[11px] shrink-0">
+                    Sauver
+                  </button>
+                </div>
+                <div id="couloir-saves-list" class="space-y-1.5 max-h-44 overflow-y-auto pr-0.5"></div>
+              </div>
             </div>
 
             <button id="btn-tool-cancel" type="button"
@@ -600,7 +680,7 @@
             </button>
           </div>
         </section>
-
+        
         <!-- RECHERCHE ADRESSE & CADASTRE -->
         <details id="acc-search" class="bg-white group">
           <summary class="px-3.5 py-2.5 cursor-pointer flex items-center justify-between hover:bg-slate-50 transition">
@@ -673,16 +753,172 @@
           </div>
         </details>
 
-        <!-- FONDS & COUCHES (AVEC FAMILLES ADHÉSION, PROSPECTION & INTERDICTION VOL DRONE À PART #15) -->
+        <!-- FONDS DE CARTE & COUCHES (OPACITÉS RÉSERVÉES ADHÉRENT/ADMIN, UAS RÉSERVÉ ADMIN) -->
         <details id="acc-layers" class="bg-white group">
           <summary class="px-3.5 py-2.5 cursor-pointer flex items-center justify-between hover:bg-slate-50 transition">
             <div class="flex items-center gap-2">
               <i class="fa-solid fa-layer-group text-emerald-600 text-xs"></i>
-              <span class="text-xs font-bold text-slate-800">Couches Parcellaire, Drone &amp; IGN</span>
+              <span class="text-xs font-bold text-slate-800">Fonds de carte &amp; Couches</span>
             </div>
             <i class="fa-solid fa-chevron-down accordion-chevron text-[11px] text-slate-400 transition-transform duration-150"></i>
           </summary>
-          <div id="layers-controls-container" class="px-3.5 pb-3.5 pt-1.5 space-y-2 border-t border-slate-100 text-xs"></div>
+
+          <div id="layers-controls-container" class="px-3.5 pb-3.5 pt-2 space-y-2 border-t border-slate-100 text-xs">
+            <p class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Parcellaire du projet</p>
+
+            <!-- Parcelles adhérents (verrouillé coché pour Adhérent) -->
+            <div id="layer-card-fam-adhesion" class="rounded-lg bg-emerald-50/70 border border-emerald-200 p-2 space-y-1">
+              <div class="flex items-center justify-between gap-1.5">
+                <label class="flex items-center gap-2 font-bold text-emerald-950 cursor-pointer min-w-0">
+                  <input id="layer-toggle-fam-adhesion" type="checkbox" checked class="rounded text-emerald-600 focus:ring-emerald-500" />
+                  <span class="w-2.5 h-2.5 rounded-full bg-emerald-600 shrink-0"></span>
+                  <span class="truncate">Parcelles adhérents</span>
+                </label>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <span id="layer-adh-locked-badge" class="hidden px-1.5 py-0.2 rounded bg-emerald-200/80 text-emerald-900 text-[9px] font-bold">Fixe</span>
+                  <span id="layer-opacity-val-fam-adhesion" class="layer-opacity-control hidden text-[10px] font-mono text-emerald-800">100%</span>
+                </div>
+              </div>
+              <input id="layer-opacity-fam-adhesion" type="range" min="0" max="100" value="100" class="layer-opacity-control hidden gis-slider w-full" />
+            </div>
+
+            <!-- Parcelles assujetties au projet -->
+            <div id="layer-card-fam-prospection" class="rounded-lg bg-sky-50/70 border border-sky-200 p-2 space-y-1">
+              <div class="flex items-center justify-between gap-1.5">
+                <label class="flex items-center gap-2 font-bold text-sky-950 cursor-pointer min-w-0">
+                  <input id="layer-toggle-fam-prospection" type="checkbox" checked class="rounded text-sky-600 focus:ring-sky-500" />
+                  <span class="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0"></span>
+                  <span class="truncate">Parcelles assujetties au projet</span>
+                </label>
+                <span id="layer-opacity-val-fam-prospection" class="layer-opacity-control hidden text-[10px] font-mono text-sky-800">100%</span>
+              </div>
+              <input id="layer-opacity-fam-prospection" type="range" min="0" max="100" value="100" class="layer-opacity-control hidden gis-slider w-full" />
+            </div>
+
+            <!-- Zone du Couloir -->
+            <div id="layer-card-couloir" class="rounded-lg bg-slate-50 border border-slate-200 p-2 space-y-1">
+              <div class="flex items-center justify-between">
+                <label class="flex items-center gap-2 font-semibold text-slate-800 cursor-pointer">
+                  <input id="layer-toggle-couloir" type="checkbox" checked class="rounded text-sky-600 focus:ring-sky-500" />
+                  <i class="fa-solid fa-route text-sky-500 text-[11px]"></i>
+                  <span>Périmètre du Couloir</span>
+                </label>
+                <span id="layer-opacity-val-couloir" class="layer-opacity-control hidden text-[10px] font-mono text-slate-500">85%</span>
+              </div>
+              <input id="layer-opacity-couloir" type="range" min="0" max="100" value="85" class="layer-opacity-control hidden gis-slider w-full" />
+            </div>
+
+            <!-- Statut rouge Interdiction (UNIQUEMENT ADMIN) -->
+            <div id="layer-card-interdiction" class="hidden rounded-lg bg-red-50/70 border border-red-200 p-2 space-y-1">
+              <div class="flex items-center justify-between">
+                <label class="flex items-center gap-2 font-bold text-red-950 cursor-pointer">
+                  <input id="layer-toggle-interdiction" type="checkbox" checked class="rounded text-red-600 focus:ring-red-500" />
+                  <i class="fa-solid fa-ban text-red-600 text-[11px]"></i>
+                  <span>Zones statut rouge (drone)</span>
+                </label>
+                <span id="layer-opacity-val-interdiction" class="layer-opacity-control hidden text-[10px] font-mono text-red-800">100%</span>
+              </div>
+              <input id="layer-opacity-interdiction" type="range" min="0" max="100" value="100" class="layer-opacity-control hidden gis-slider w-full" />
+            </div>
+
+            <p class="pt-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Fonds IGN &amp; Référentiels</p>
+
+            <!-- Carte IGN v2 (PAR DÉFAUT) -->
+            <div id="layer-card-planign" class="rounded-lg bg-slate-50 border border-slate-200 p-2 space-y-1">
+              <div class="flex items-center justify-between">
+                <label class="flex items-center gap-2 font-semibold text-slate-800 cursor-pointer">
+                  <input id="layer-toggle-planign" type="checkbox" checked class="rounded text-slate-800 focus:ring-slate-700" />
+                  <i class="fa-solid fa-map text-emerald-600 text-[11px]"></i>
+                  <span>Carte IGN v2</span>
+                </label>
+                <span id="layer-opacity-val-planign" class="layer-opacity-control hidden text-[10px] font-mono text-slate-500">100%</span>
+              </div>
+              <input id="layer-opacity-planign" type="range" min="0" max="100" value="100" class="layer-opacity-control hidden gis-slider w-full" />
+            </div>
+
+            <!-- Photo satellite IGN -->
+            <div id="layer-card-ortho" class="rounded-lg bg-slate-50 border border-slate-200 p-2 space-y-1">
+              <div class="flex items-center justify-between">
+                <label class="flex items-center gap-2 font-semibold text-slate-800 cursor-pointer">
+                  <input id="layer-toggle-ortho" type="checkbox" class="rounded text-slate-800 focus:ring-slate-700" />
+                  <i class="fa-solid fa-satellite text-sky-600 text-[11px]"></i>
+                  <span>Photo satellite IGN</span>
+                </label>
+                <span id="layer-opacity-val-ortho" class="layer-opacity-control hidden text-[10px] font-mono text-slate-500">100%</span>
+              </div>
+              <input id="layer-opacity-ortho" type="range" min="0" max="100" value="100" class="layer-opacity-control hidden gis-slider w-full" />
+            </div>
+
+            <!-- OpenStreetMap -->
+            <div id="layer-card-osm" class="rounded-lg bg-slate-50 border border-slate-200 p-2 space-y-1">
+              <div class="flex items-center justify-between">
+                <label class="flex items-center gap-2 font-semibold text-slate-800 cursor-pointer">
+                  <input id="layer-toggle-osm" type="checkbox" class="rounded text-slate-800 focus:ring-slate-700" />
+                  <i class="fa-solid fa-earth-europe text-teal-600 text-[11px]"></i>
+                  <span>Plan OpenStreetMap</span>
+                </label>
+                <span id="layer-opacity-val-osm" class="layer-opacity-control hidden text-[10px] font-mono text-slate-500">85%</span>
+              </div>
+              <input id="layer-opacity-osm" type="range" min="0" max="100" value="85" class="layer-opacity-control hidden gis-slider w-full" />
+            </div>
+
+            <!-- RPG IGN -->
+            <div id="layer-card-rpg" class="rounded-lg bg-slate-50 border border-slate-200 p-2 space-y-1">
+              <div class="flex items-center justify-between gap-1">
+                <label class="flex items-center gap-2 font-semibold text-slate-800 cursor-pointer">
+                  <input id="layer-toggle-rpg" type="checkbox" class="rounded text-lime-600 focus:ring-lime-500" />
+                  <i class="fa-solid fa-wheat-awn text-lime-600 text-[11px]"></i>
+                  <span>Cultures RPG (IGN)</span>
+                </label>
+                <div class="flex items-center gap-1.5">
+                  <button id="btn-open-rpg-legend" type="button" class="px-1.5 py-0.5 rounded bg-lime-100 hover:bg-lime-200 text-lime-900 text-[10px] font-bold">
+                    Légende
+                  </button>
+                  <span id="layer-opacity-val-rpg" class="layer-opacity-control hidden text-[10px] font-mono text-slate-500">65%</span>
+                </div>
+              </div>
+              <input id="layer-opacity-rpg" type="range" min="0" max="100" value="65" class="layer-opacity-control hidden gis-slider w-full" />
+            </div>
+
+            <!-- Cadastre IGN -->
+            <div id="layer-card-cadastre" class="rounded-lg bg-slate-50 border border-slate-200 p-2 space-y-1">
+              <div class="flex items-center justify-between">
+                <label class="flex items-center gap-2 font-semibold text-slate-800 cursor-pointer">
+                  <input id="layer-toggle-cadastre" type="checkbox" class="rounded text-amber-600 focus:ring-amber-500" />
+                  <i class="fa-solid fa-border-all text-amber-600 text-[11px]"></i>
+                  <span>Cadastre IGN</span>
+                </label>
+                <span id="layer-opacity-val-cadastre" class="layer-opacity-control hidden text-[10px] font-mono text-slate-500">85%</span>
+              </div>
+              <input id="layer-opacity-cadastre" type="range" min="0" max="100" value="85" class="layer-opacity-control hidden gis-slider w-full" />
+            </div>
+
+            <!-- Routes IGN -->
+            <div id="layer-card-routes" class="rounded-lg bg-slate-50 border border-slate-200 p-2 space-y-1">
+              <div class="flex items-center justify-between">
+                <label class="flex items-center gap-2 font-semibold text-slate-800 cursor-pointer">
+                  <input id="layer-toggle-routes" type="checkbox" class="rounded text-orange-600 focus:ring-orange-500" />
+                  <i class="fa-solid fa-road text-orange-500 text-[11px]"></i>
+                  <span>Routes IGN</span>
+                </label>
+                <span id="layer-opacity-val-routes" class="layer-opacity-control hidden text-[10px] font-mono text-slate-500">80%</span>
+              </div>
+              <input id="layer-opacity-routes" type="range" min="0" max="100" value="80" class="layer-opacity-control hidden gis-slider w-full" />
+            </div>
+
+            <!-- Couche UAS IGN / DGAC (UNIQUEMENT ADMIN) -->
+            <div id="layer-card-uas" class="hidden rounded-lg bg-red-50/50 border border-red-200 p-2 space-y-1">
+              <div class="flex items-center justify-between">
+                <label class="flex items-center gap-2 font-semibold text-red-950 cursor-pointer">
+                  <input id="layer-toggle-uas" type="checkbox" class="rounded text-red-600 focus:ring-red-500" />
+                  <i class="fa-solid fa-plane-circle-exclamation text-red-600 text-[11px]"></i>
+                  <span>Carte UAS (IGN / DGAC)</span>
+                </label>
+                <span id="layer-opacity-val-uas" class="layer-opacity-control hidden text-[10px] font-mono text-red-800">65%</span>
+              </div>
+              <input id="layer-opacity-uas" type="range" min="0" max="100" value="65" class="layer-opacity-control hidden gis-slider w-full" />
+            </div>
+          </div>
         </details>
 
         <!-- SECTION ÎLOTS, COMPTEURS, FILTRES MULTI-CRITÈRES & SÉLECTION MULTIPLE -->
@@ -808,18 +1044,7 @@
                 <option value="adhesion_validee">● Adhésion validée</option>
                 <option value="operationnel">● Opérationnel</option>
               </optgroup>
-            </select>
-
-            <!-- Box compteur de surface du filtre & statut sélectionné (#17) -->
-            <div id="filter-result-box" class="rounded-xl bg-slate-100 border border-slate-200 px-3 py-2 flex items-center justify-between text-xs">
-              <div class="min-w-0 pr-2">
-                <span id="filter-result-label" class="font-bold text-slate-700 block truncate">Résultat du filtre</span>
-                <span id="filter-result-count" class="text-[11px] text-slate-500">0 îlot</span>
-              </div>
-              <strong id="filter-result-ha" class="text-xs font-extrabold text-slate-900 bg-white px-2.5 py-1 rounded-lg border border-slate-200 shrink-0">
-                0,00 ha
-              </strong>
-            </div>
+            </select>          
           </div>
 
           <!-- Barre d'actions Sélection multiple en lot (Admin) -->
@@ -1842,8 +2067,13 @@
         zoom: 14
       },
       le_fousseret: {
-        center: [43.2814, 1.0658],
-        zoom: 14
+     center: [43.2814, 1.0658],
+     zoom: 14
+     },
+     lefousseret: {
+     center: [43.2814, 1.0658],
+     zoom: 14
+     },
       },
       carbonne: {
         center: [43.2925, 1.2264],
@@ -2044,7 +2274,7 @@
     // Outils et sélections
     // currentTool : null | 'cadastre' | 'draw' | 'merge' | 'inspect_rpg' | 'edit_geom' | 'cutout_split' | 'couloir_edit'
     let currentTool = null;
-    let adherentSelectionEnabled = true;
+    let adherentSelectionEnabled = false;
     let adherentPickMode = 'rpg'; // 'rpg' (par défaut) | 'cadastre' (hors PAC)
     let adherentSelectedCadastre = []; // Liste hybride d'éléments sélectionnés (RPG ou Cadastre)
     let adminSelectedCadastre = [];
@@ -2416,261 +2646,17 @@
     // MISE À NIVEAU AUTOMATIQUE & SANS DOUBLON DU DOM DE LA PARTIE 1
     // =========================================================================
     function upgradeDomStructure() {
-      // 1. Variables CSS & couleurs Adhérent (Vert) / Prospection (Bleu)
       if (!document.getElementById('casdar-v7-theme')) {
         const styleEl = document.createElement('style');
         styleEl.id = 'casdar-v7-theme';
-        styleEl.textContent = `
-          :root {
-            --status-a_verifier: #38bdf8;
-            --status-valide: #2563eb;
-            --status-ecartee: #64748b;
-            --status-interdiction: #ef4444;
-            --status-demande_adhesion: #4ade80;
-            --status-adhesion_validee: #10b981;
-            --status-operationnel: #15803d;
-          }
-          .vertex-handle { border-color: #10b981 !important; }
-          .couloir-waypoint-handle {
-            width: 14px !important; height: 14px !important;
-            margin-left: -7px !important; margin-top: -7px !important;
-            border-radius: 9999px; background: #f59e0b; border: 2.5px solid #ffffff;
-            box-shadow: 0 2px 6px rgba(0,0,0,0.5); cursor: grab;
-          }
-        `;
         document.head.appendChild(styleEl);
       }
 
-      // Recoloration bouton connexion Adhérent en vert
-      const btnLoginAdh = document.getElementById('btn-login-adherent');
-      if (btnLoginAdh) {
-        btnLoginAdh.className = 'px-2.5 sm:px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-sm flex items-center gap-1.5 transition';
-      }
+      // Masquer la boîte statique en doublon "Résultat du filtre" du HTML initial
+      document.getElementById('filter-result-box')?.classList.add('hidden');
+      document.getElementById('my-adherent-total-box')?.classList.add('hidden');
 
-      // Sous-titre avec Le Fousseret
-      document.querySelectorAll('#topbar p, #presentation-banner p').forEach((p) => {
-        if (p.textContent.includes('Montbernard') && !p.textContent.includes('Fousseret')) {
-          p.textContent = 'Montbernard · Le Fousseret · Carbonne · Auterive';
-        }
-      });
-
-      // 2. Ajout du bouton Le Fousseret (31430) aux zooms rapides et raccourcis cadastre
-      const desktopNav = document.querySelector('nav[aria-label="Zooms rapides"]');
-      if (desktopNav && !desktopNav.querySelector('[data-zoom-target*="fousseret"]')) {
-        const carbBtn = desktopNav.querySelector('[data-zoom-target="carbonne"]');
-        const fBtn = document.createElement('button');
-        fBtn.type = 'button';
-        fBtn.setAttribute('data-zoom-target', 'fousseret');
-        fBtn.title = 'Zoomer sur le secteur du Fousseret (31430)';
-        fBtn.className = 'btn-quick-zoom px-2.5 py-1 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-700/70 transition';
-        fBtn.textContent = 'Le Fousseret';
-        if (carbBtn) desktopNav.insertBefore(fBtn, carbBtn);
-        else desktopNav.appendChild(fBtn);
-      }
-
-      const mobileZoomBar = document.querySelector('#sidebar > div.md\\:hidden');
-      if (mobileZoomBar && !mobileZoomBar.querySelector('[data-zoom-target*="fousseret"]')) {
-        const carbMob = mobileZoomBar.querySelector('[data-zoom-target="carbonne"]');
-        const fMob = document.createElement('button');
-        fMob.type = 'button';
-        fMob.setAttribute('data-zoom-target', 'fousseret');
-        fMob.className = 'btn-quick-zoom px-2.5 py-1 rounded-md text-[11px] font-medium text-slate-300 bg-slate-800 shrink-0';
-        fMob.textContent = 'Le Fousseret';
-        if (carbMob) mobileZoomBar.insertBefore(fMob, carbMob);
-        else mobileZoomBar.appendChild(fMob);
-      }
-
-      const cadPresetRow = document.querySelector('#form-cadastre-search .btn-cad-preset')?.parentElement;
-      if (cadPresetRow && !cadPresetRow.querySelector('[data-preset-insee="31193"]')) {
-        const carbPre = cadPresetRow.querySelector('[data-preset-insee="31107"]');
-        const fPre = document.createElement('button');
-        fPre.type = 'button';
-        fPre.setAttribute('data-preset-insee', '31193');
-        fPre.setAttribute('data-preset-name', 'Le Fousseret (31193)');
-        fPre.className = 'btn-cad-preset px-1.5 py-0.5 rounded bg-slate-100 hover:bg-sky-100 text-slate-600 hover:text-sky-800 font-medium transition';
-        fPre.textContent = 'Fousseret';
-        if (carbPre) cadPresetRow.insertBefore(fPre, carbPre);
-        else cadPresetRow.appendChild(fPre);
-      }
-
-      // 3. Bandeau Adhérent & Barre d'outils Adhérent en VERT + Sélecteur Hybride RPG / Cadastre hors PAC
-      const bannerAdh = document.getElementById('banner-state-adherent');
-      if (bannerAdh) {
-        bannerAdh.className = bannerAdh.classList.contains('hidden')
-          ? 'hidden rounded-xl bg-emerald-50 border border-emerald-200 p-2.5 flex items-start gap-2.5'
-          : 'rounded-xl bg-emerald-50 border border-emerald-200 p-2.5 flex items-start gap-2.5';
-        bannerAdh.querySelector('div.w-8')?.classList.replace('bg-rose-600', 'bg-emerald-600');
-      }
-
-      const adhToolbar = document.getElementById('adherent-toolbar');
-      if (adhToolbar) {
-        adhToolbar.classList.remove('bg-rose-50/60');
-        adhToolbar.classList.add('bg-emerald-50/60');
-        document.getElementById('adh-selected-area')?.classList.replace('text-rose-600', 'text-emerald-600');
-        const btnOpenForm = document.getElementById('btn-adh-open-form');
-        if (btnOpenForm) {
-          btnOpenForm.classList.replace('bg-rose-600', 'bg-emerald-600');
-          btnOpenForm.classList.replace('hover:bg-rose-500', 'hover:bg-emerald-500');
-        }
-
-        if (!document.getElementById('adh-hybrid-mode-box')) {
-          const modeBox = document.createElement('div');
-          modeBox.id = 'adh-hybrid-mode-box';
-          modeBox.className = 'grid grid-cols-2 gap-1 bg-white p-1 rounded-xl border border-emerald-200 text-[11px] font-bold';
-          modeBox.innerHTML = `
-            <button id="btn-adh-mode-rpg" type="button" data-adh-pick-mode="rpg"
-              class="py-1.5 px-2 rounded-lg bg-emerald-600 text-white shadow-2xs flex items-center justify-center gap-1 transition">
-              <i class="fa-solid fa-wheat-awn text-[10px]"></i>
-              <span>Parcelle PAC (RPG)</span>
-            </button>
-            <button id="btn-adh-mode-cadastre" type="button" data-adh-pick-mode="cadastre"
-              class="py-1.5 px-2 rounded-lg text-slate-600 hover:bg-slate-100 flex items-center justify-center gap-1 transition">
-              <i class="fa-solid fa-border-all text-[10px]"></i>
-              <span>Cadastre (hors PAC)</span>
-            </button>
-          `;
-          adhToolbar.insertBefore(modeBox, adhToolbar.children[1] || null);
-        }
-      }
-
-      // 4. Outils Équipe Admin : ajout Import RPG IGN + Zone Couloir + Actions découpe & couloir
-      const adminToolbar = document.getElementById('admin-toolbar');
-      const adminGrid = adminToolbar?.querySelector('.grid.grid-cols-2');
-      if (adminGrid && !document.getElementById('btn-open-rpg-import')) {
-        const btnRpgImp = document.createElement('button');
-        btnRpgImp.id = 'btn-open-rpg-import';
-        btnRpgImp.type = 'button';
-        btnRpgImp.title = 'Importer automatiquement les îlots RPG IGN par commune et culture';
-        btnRpgImp.className = 'px-2.5 py-2 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-950 text-xs font-bold flex items-center gap-2 transition';
-        btnRpgImp.innerHTML = '<i class="fa-solid fa-cloud-arrow-down text-sky-600"></i><span>Import RPG</span>';
-        adminGrid.appendChild(btnRpgImp);
-
-        const btnCouloir = document.createElement('button');
-        btnCouloir.id = 'btn-tool-couloir';
-        btnCouloir.type = 'button';
-        btnCouloir.setAttribute('data-admin-tool', 'couloir_edit');
-        btnCouloir.title = 'Modifier la largeur et les points de passage de la zone du couloir';
-        btnCouloir.className = 'admin-tool-btn px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-amber-50 hover:border-amber-300 text-slate-800 text-xs font-semibold flex items-center gap-2 transition';
-        btnCouloir.innerHTML = '<i class="fa-solid fa-route text-amber-600"></i><span>Zone Couloir</span>';
-        adminGrid.appendChild(btnCouloir);
-      }
-
-      const adminHelp = document.getElementById('admin-tool-help');
-      const btnCancelTool = document.getElementById('btn-tool-cancel');
-      if (adminHelp && btnCancelTool && !document.getElementById('tool-actions-couloir')) {
-        const couloirAct = document.createElement('div');
-        couloirAct.id = 'tool-actions-couloir';
-        couloirAct.className = 'hidden space-y-2 pt-1 border-t border-slate-800 text-xs';
-        couloirAct.innerHTML = `
-          <div class="flex items-center justify-between">
-            <span class="text-[11px] text-slate-300">Demi-largeur autour de l'axe :</span>
-            <strong id="couloir-width-val" class="text-amber-400 font-mono">5,5 km</strong>
-          </div>
-          <input id="couloir-width-slider" type="range" min="1" max="20" step="0.5" value="5.5" class="gis-slider w-full" />
-          <div class="flex items-center gap-1.5">
-            <button id="btn-couloir-reset-axis" type="button"
-              class="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-100 text-[11px] font-semibold transition">
-              Axe direct par défaut
-            </button>
-          </div>
-        `;
-        adminHelp.insertBefore(couloirAct, btnCancelTool);
-
-        const cutoutAct = document.createElement('div');
-        cutoutAct.id = 'tool-actions-cutout';
-        cutoutAct.className = 'hidden flex items-center gap-1.5';
-        cutoutAct.innerHTML = `
-          <button id="btn-cutout-finish" type="button"
-            class="flex-1 px-2.5 py-1.5 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-bold transition">
-            <i class="fa-solid fa-scissors mr-1"></i>Extraire en nouvel îlot
-          </button>
-          <button id="btn-cutout-undo" type="button" title="Retirer le dernier point"
-            class="px-2.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-medium transition">
-            <i class="fa-solid fa-rotate-left"></i>
-          </button>
-        `;
-        adminHelp.insertBefore(cutoutAct, btnCancelTool);
-      }
-
-      // 5. Accordéon Fonds & Couches IGN : Opacité Familles Adhésion / Prospection + Couche Interdiction "Vol drone" (Req 15)
-      //    + Cadastre décoché par défaut en Visiteur (Req 21)
-      const cadToggle = document.getElementById('layer-toggle-cadastre');
-      if (cadToggle && isVisitor()) cadToggle.checked = false;
-
-      const layersContainer = document.querySelector('#acc-layers > div');
-      if (layersContainer && !document.getElementById('layer-toggle-fam-adhesion')) {
-        const extraLayersWrapper = document.createElement('div');
-        extraLayersWrapper.className = 'space-y-2 pb-2 mb-1 border-b border-slate-200';
-        extraLayersWrapper.innerHTML = `
-          <div class="rounded-lg bg-emerald-50/70 border border-emerald-200 p-2 space-y-1">
-            <div class="flex items-center justify-between">
-              <label class="flex items-center gap-2 font-bold text-emerald-950 cursor-pointer">
-                <input id="layer-toggle-fam-adhesion" type="checkbox" checked class="rounded text-emerald-600 focus:ring-emerald-500" />
-                <span class="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block"></span>
-                <span>Famille Adhésion</span>
-              </label>
-              <span id="layer-opacity-val-fam-adhesion" class="text-[10px] font-mono text-emerald-800">100%</span>
-            </div>
-            <input id="layer-opacity-fam-adhesion" type="range" min="0" max="100" value="100" class="gis-slider w-full" />
-          </div>
-
-          <div class="rounded-lg bg-sky-50/70 border border-sky-200 p-2 space-y-1">
-            <div class="flex items-center justify-between">
-              <label class="flex items-center gap-2 font-bold text-sky-950 cursor-pointer">
-                <input id="layer-toggle-fam-prospection" type="checkbox" checked class="rounded text-sky-600 focus:ring-sky-500" />
-                <span class="w-2.5 h-2.5 rounded-full bg-sky-500 inline-block"></span>
-                <span>Famille Prospection</span>
-              </label>
-              <span id="layer-opacity-val-fam-prospection" class="text-[10px] font-mono text-sky-800">100%</span>
-            </div>
-            <input id="layer-opacity-fam-prospection" type="range" min="0" max="100" value="100" class="gis-slider w-full" />
-          </div>
-
-          <div class="rounded-lg bg-red-50/70 border border-red-200 p-2 space-y-1">
-            <div class="flex items-center justify-between">
-              <label class="flex items-center gap-2 font-bold text-red-950 cursor-pointer">
-                <input id="layer-toggle-interdiction" type="checkbox" checked class="rounded text-red-600 focus:ring-red-500" />
-                <i class="fa-solid fa-ban text-red-600 text-[11px]"></i>
-                <span>Interdiction « Vol drone »</span>
-              </label>
-              <span id="layer-opacity-val-interdiction" class="text-[10px] font-mono text-red-800">100%</span>
-            </div>
-            <input id="layer-opacity-interdiction" type="range" min="0" max="100" value="100" class="gis-slider w-full" />
-          </div>
-        `;
-        layersContainer.insertBefore(extraLayersWrapper, layersContainer.firstChild);
-      }
-
-      // 6. Compteurs Prospection (Bleu) / Adhésion (Vert) + Compteur personnel Adhérent en dessous (Req 10 & 16)
-      const prospHaEl = document.getElementById('stat-prospection-ha');
-      const adhHaEl = document.getElementById('stat-adhesion-ha');
-      if (prospHaEl) {
-        prospHaEl.className = 'text-sky-600';
-        const card = prospHaEl.closest('.rounded-xl');
-        if (card) {
-          card.className = 'rounded-xl bg-white border border-sky-200 p-2.5 shadow-2xs';
-          const hdr = card.querySelector('div');
-          if (hdr) hdr.className = 'flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-sky-700';
-          document.getElementById('stat-prospection-count')?.setAttribute('class', 'px-1.5 py-0.2 rounded bg-sky-50 text-sky-700');
-        }
-      }
-      if (adhHaEl) {
-        adhHaEl.className = 'text-emerald-600';
-        const card = adhHaEl.closest('.rounded-xl');
-        if (card) {
-          card.className = 'rounded-xl bg-white border border-emerald-200 p-2.5 shadow-2xs';
-          const hdr = card.querySelector('div');
-          if (hdr) hdr.className = 'flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-emerald-700';
-          document.getElementById('stat-adhesion-count')?.setAttribute('class', 'px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-700');
-        }
-      }
-
-      const presProsp = document.getElementById('pres-prospection-ha')?.parentElement;
-      const presAdh = document.getElementById('pres-adhesion-ha')?.parentElement;
-      if (presProsp) presProsp.className = 'px-2.5 py-1 rounded-lg bg-sky-500/15 border border-sky-500/30 text-sky-300';
-      if (presAdh) presAdh.className = 'px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300';
-
-      const countersGrid = prospHaEl?.closest('.grid.grid-cols-2');
+      const countersGrid = document.getElementById('stat-prospection-ha')?.closest('.grid.grid-cols-2');
       if (countersGrid && !document.getElementById('adherent-own-surface-box')) {
         const ownBox = document.createElement('div');
         ownBox.id = 'adherent-own-surface-box';
@@ -2685,31 +2671,25 @@
         countersGrid.insertAdjacentElement('afterend', ownBox);
       }
 
-      // 7. Menu déroulant des statuts nettoyé sans () et ordonné + Box surface du filtre + Sélection multiple Admin (Req 17, 18)
       const statusFilter = document.getElementById('ilot-status-filter');
       if (statusFilter) {
         statusFilter.innerHTML = `
-          <option value="all">Tous les statuts (Prospection + Adhésion)</option>
-          <option value="family:prospection">Famille : Prospection uniquement</option>
-          <option value="family:adhesion">Famille : Adhésion uniquement</option>
+          <option value="all">Tous les statuts</option>
+          <option value="family:prospection">Parcelles assujetties au projet uniquement</option>
+          <option value="family:adhesion">Parcelles adhérents uniquement</option>
           <option value="mine">Mes îlots uniquement</option>
-          <optgroup label="Prospection">
+          <optgroup label="Parcelles assujetties au projet">
             <option value="a_verifier">● À vérifier</option>
-            <option value="valide">● Valide</option>
+            <option value="valide">● Validée</option>
             <option value="ecartee">● Écartée</option>
-            <option value="interdiction">● Interdiction — Vol drone</option>
+            <option value="interdiction">● Statut rouge (UAS)</option>
           </optgroup>
-          <optgroup label="Adhésion">
+          <optgroup label="Parcelles adhérents">
             <option value="demande_adhesion">● Demande d'adhésion</option>
             <option value="adhesion_validee">● Adhésion validée</option>
-            <option value="operationnel">● Opérationnel</option>
+            <option value="operationnel">● Opérationnelle</option>
           </optgroup>
         `;
-
-        const searchInput = document.getElementById('ilot-search-input');
-        if (searchInput) {
-          searchInput.placeholder = 'Multi-critères : Carbonne Orge, Blé -Prairie…';
-        }
 
         if (!document.getElementById('filtered-surface-box')) {
           const extraFilterBox = document.createElement('div');
@@ -2725,7 +2705,7 @@
             </div>
 
             <div id="filtered-surface-box" class="rounded-xl bg-white border border-slate-200 px-3 py-2 flex items-center justify-between text-xs shadow-2xs">
-              <span id="filtered-surface-label" class="font-semibold text-slate-600 truncate">Surface du filtre actif :</span>
+              <span id="filtered-surface-label" class="font-bold text-slate-700 truncate">Résultat du filtre</span>
               <div class="flex items-center gap-1.5 shrink-0">
                 <span id="filtered-surface-count" class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-bold">0 îlot</span>
                 <strong id="filtered-surface-ha" class="font-extrabold text-slate-900">0,00 ha</strong>
@@ -2743,12 +2723,12 @@
               <div class="flex items-center gap-1.5">
                 <select id="batch-target-status" class="flex-1 px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-white text-[11px] outline-none">
                   <option value="a_verifier">→ À vérifier</option>
-                  <option value="valide">→ Valide</option>
+                  <option value="valide">→ Validée</option>
                   <option value="ecartee">→ Écartée</option>
-                  <option value="interdiction">→ Interdiction — Vol drone</option>
+                  <option value="interdiction">→ Statut rouge (UAS)</option>
                   <option value="demande_adhesion">→ Demande d'adhésion</option>
                   <option value="adhesion_validee">→ Adhésion validée</option>
-                  <option value="operationnel">→ Opérationnel</option>
+                  <option value="operationnel">→ Opérationnelle</option>
                 </select>
                 <button id="btn-batch-apply-status" type="button" class="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold">Appliquer</button>
                 <button id="btn-batch-trash" type="button" title="Mettre le lot coché à la corbeille" class="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-500 text-white font-bold">
@@ -2761,45 +2741,43 @@
         }
       }
 
-      // Bouton "Sélection multiple" dans l'en-tête Îlots (réservé Admin)
       const btnTrashHeader = document.getElementById('btn-toggle-trash');
       if (btnTrashHeader && !document.getElementById('btn-toggle-batch-mode')) {
         const btnBatch = document.createElement('button');
         btnBatch.id = 'btn-toggle-batch-mode';
         btnBatch.type = 'button';
-        btnBatch.title = 'Sélection multiple pour changer le statut ou mettre à la corbeille en lot';
+        btnBatch.title = 'Sélection multiple en lot';
         btnBatch.className = 'hidden px-2 py-1 rounded-lg border border-slate-200 bg-white hover:bg-sky-50 text-slate-600 hover:text-sky-700 text-[11px] font-semibold flex items-center gap-1 transition';
         btnBatch.innerHTML = '<i class="fa-solid fa-check-double text-[11px]"></i><span class="hidden sm:inline">Lot</span>';
         btnTrashHeader.parentElement.insertBefore(btnBatch, btnTrashHeader);
       }
 
-      // Mise à jour du panneau d'opacité par statut avec les nouvelles couleurs et l'ordre demandé
       const opacityPanel = document.getElementById('status-opacity-panel');
       if (opacityPanel) {
         opacityPanel.innerHTML = `
           <div class="flex items-center justify-between pb-1 border-b border-slate-100">
-            <span class="font-bold text-slate-700">Opacité de remplissage par statut</span>
+            <span class="font-bold text-slate-700">Couleurs &amp; opacités par statut</span>
             <button id="btn-reset-status-opacity" type="button" class="text-[10px] font-semibold text-sky-600 hover:underline">Réinitialiser</button>
           </div>
           <div class="space-y-1.5">
-            <p class="text-[10px] font-bold uppercase tracking-wider text-sky-700">Prospection (Bleu)</p>
+            <p class="text-[10px] font-bold uppercase tracking-wider text-sky-700">Parcelles assujetties au projet</p>
             ${['a_verifier', 'valide', 'ecartee', 'interdiction'].map((k) => {
               const c = STATUS_CONFIG[k];
               const pct = Math.round(c.defaultOpacity * 100);
               return `
-                <div class="flex items-center gap-2">
+                <div data-status-row="${k}" class="flex items-center gap-2">
                   <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${c.color}"></span>
                   <span class="w-32 truncate font-medium text-slate-700">${escapeHtml(c.label)}</span>
                   <input type="range" min="0" max="100" value="${pct}" data-status-opacity="${k}" class="gis-slider flex-1" />
                   <span id="opacity-val-${k}" class="w-8 text-right font-mono text-[10px] text-slate-500">${pct}%</span>
                 </div>`;
             }).join('')}
-            <p class="text-[10px] font-bold uppercase tracking-wider text-emerald-700 pt-1">Adhésion (Vert)</p>
+            <p class="text-[10px] font-bold uppercase tracking-wider text-emerald-700 pt-1">Parcelles adhérents</p>
             ${['demande_adhesion', 'adhesion_validee', 'operationnel'].map((k) => {
               const c = STATUS_CONFIG[k];
               const pct = Math.round(c.defaultOpacity * 100);
               return `
-                <div class="flex items-center gap-2">
+                <div data-status-row="${k}" class="flex items-center gap-2">
                   <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${c.color}"></span>
                   <span class="w-32 truncate font-medium text-slate-700">${escapeHtml(c.label)}</span>
                   <input type="range" min="0" max="100" value="${pct}" data-status-opacity="${k}" class="gis-slider flex-1" />
@@ -2810,7 +2788,6 @@
         `;
       }
 
-      // 8. Remplissage dynamique de la Légende RPG (28 groupes) & des cases à cocher de l'Importateur RPG
       const legendList = document.getElementById('rpg-legend-list');
       if (legendList && legendList.children.length === 0) {
         legendList.innerHTML = Object.entries(RPG_GROUPS).map(([code, g]) => `
@@ -2921,13 +2898,14 @@
         group._corridorPolygon = corridorGeoJson;
         group._corridorAxis = centerLine;
 
-        const b = corridorGeoJson.getBounds();
-        if (b.isValid()) {
-          QUICK_ZOOM_TARGETS.couloir.bounds = [
-            [b.getSouth(), b.getWest()],
-            [b.getNorth(), b.getEast()]
-          ];
-        }
+       const b = corridorGeoJson.getBounds();
+       if (b.isValid()) {
+       const padded15 = b.pad(0.15);
+       QUICK_ZOOM_TARGETS.couloir.bounds = [
+         [padded15.getSouth(), padded15.getWest()],
+         [padded15.getNorth(), padded15.getEast()]
+       ];
+     }
       } catch (err) {
         console.warn('Construction du couloir 31 ignorée :', err);
       }
@@ -3194,7 +3172,7 @@
         format: 'image/png',
         style: 'normal',
         maxNativeZoom: 18,
-        opacity: 0.80,
+        opacity: 1,
         pane: 'basemapPlanPane',
         attribution: '&copy; IGN Plan v2'
       });
@@ -3248,9 +3226,9 @@
       mapLayers.couloir = couloirLayerGroup;
 
       // Activation initiale : Photo IGN + Couloir (Cadastre DÉCOCHÉ par défaut en Visiteur)
-      mapLayers.ortho.addTo(map);
-      mapLayers.couloir.addTo(map);
-      setCadastreLayerActive(false);
+     mapLayers.planign.addTo(map);
+     mapLayers.couloir.addTo(map);
+     setCadastreLayerActive(false);
 
       prospectionLayerGroup = L.featureGroup([], { pane: 'prospectionPane' }).addTo(map);
       interdictionLayerGroup = L.featureGroup([], { pane: 'interdictionPane' }).addTo(map);
@@ -3293,7 +3271,7 @@
         );
         marker.bindPopup(popupHtml).openPopup();
       } else {
-        map.fitBounds(QUICK_ZOOM_TARGETS.couloir.bounds, { padding: [24, 24] });
+        map.fitBounds(QUICK_ZOOM_TARGETS.couloir.bounds, { padding: [0, 0] });
       }
 
       map.on('moveend', () => scheduleBboxReload(280));
@@ -11659,7 +11637,7 @@ window.moveParcelToTrash = async function moveParcelToTrash(parcelId) {
         layer._isHovered = true;
         layer.setStyle({
           color: '#ffffff',
-          weight: Math.max(4.5, (Number(layer.options.weight) || 2) + 2.5),
+          weight: Math.max(2, (Number(layer.options.weight) || 2) + 2.5),
           opacity: 1,
           fillOpacity: Math.min(0.85, (Number(layer.options.fillOpacity) || 0.5) + 0.16)
         });
@@ -13185,6 +13163,1028 @@ window.moveParcelToTrash = async function moveParcelToTrash(parcelId) {
     } else {
       initV8Features();
     }
+
+  // =========================================================================
+    // MODULE V9 : PRÉFÉRENCES PAR PROFIL, MODE DÉCLARATION ADHÉRENT, OUTILS
+    //             REPLIABLES, RPG+ (ADHÉSION/PROSP.) & SAUVEGARDES COULOIR +15%
+    // =========================================================================
+    let adminSelectedRpg = [];
+    let couloirSavesCache = [];
+    let couloirAdminChoicesCache = [];
+    let activeCouloirSaveId = null;
+    let isApplyingProfilePrefs = false;
+
+    const LAYER_PREF_DEFS = [
+      { key: 'couloir', toggleId: 'layer-toggle-couloir', sliderId: 'layer-opacity-couloir', valId: 'layer-opacity-val-couloir', isVector: true, defVis: true, defPct: 85 },
+      { key: 'planign', toggleId: 'layer-toggle-planign', sliderId: 'layer-opacity-planign', valId: 'layer-opacity-val-planign', defVis: true, defPct: 100 },
+      { key: 'ortho', toggleId: 'layer-toggle-ortho', sliderId: 'layer-opacity-ortho', valId: 'layer-opacity-val-ortho', defVis: false, defPct: 100 },
+      { key: 'osm', toggleId: 'layer-toggle-osm', sliderId: 'layer-opacity-osm', valId: 'layer-opacity-val-osm', defVis: false, defPct: 85 },
+      { key: 'rpg', toggleId: 'layer-toggle-rpg', sliderId: 'layer-opacity-rpg', valId: 'layer-opacity-val-rpg', defVis: false, defPct: 65 },
+      { key: 'cadastre', toggleId: 'layer-toggle-cadastre', sliderId: 'layer-opacity-cadastre', valId: 'layer-opacity-val-cadastre', defVis: false, defPct: 85 },
+      { key: 'routes', toggleId: 'layer-toggle-routes', sliderId: 'layer-opacity-routes', valId: 'layer-opacity-val-routes', defVis: false, defPct: 80 },
+      { key: 'uas', toggleId: 'layer-toggle-uas', sliderId: 'layer-opacity-uas', valId: 'layer-opacity-val-uas', defVis: false, defPct: 65, adminOnly: true }
+    ];
+
+    function getProfilePrefsKey() {
+      return currentUser?.id ? `casdar_profile_prefs_v9_${currentUser.id}` : '';
+    }
+
+    function fitMapToActiveCouloir() {
+      if (!map || !QUICK_ZOOM_TARGETS?.couloir?.bounds) return;
+      map.fitBounds(QUICK_ZOOM_TARGETS.couloir.bounds, { padding: [0, 0], animate: true });
+    }
+
+    // 1. MÉMORISATION DES COUCHES, OPACITÉS & STATUTS PAR PROFIL UTILISATEUR
+    function saveCurrentProfilePreferences() {
+      if (isApplyingProfilePrefs || !currentUser?.id) return;
+      const key = getProfilePrefsKey();
+      if (!key) return;
+
+      const layersSnap = {};
+      LAYER_PREF_DEFS.forEach((d) => {
+        const t = document.getElementById(d.toggleId);
+        const s = document.getElementById(d.sliderId);
+        layersSnap[d.key] = {
+          visible: t ? Boolean(t.checked) : d.defVis,
+          pct: s ? (parseInt(s.value, 10) || d.defPct) : d.defPct
+        };
+      });
+
+      const payload = {
+        layers: layersSnap,
+        familyLayers: { ...familyLayersState },
+        statusOpacities: { ...statusOpacities },
+        adminToolsCollapsed: Boolean(document.getElementById('admin-toolbar-body')?.classList.contains('hidden'))
+      };
+
+      try {
+        localStorage.setItem(key, JSON.stringify(payload));
+      } catch (_) { /* ignore */ }
+    }
+
+    function applyRoleLayersAndProfilePreferences() {
+      if (!map) return;
+      isApplyingProfilePrefs = true;
+
+      try {
+        const role = getRole(); // 'visitor' | 'adherent' | 'admin'
+        const admin = role === 'admin';
+        const adherent = role === 'adherent';
+        const visitor = role === 'visitor';
+
+        let saved = null;
+        if (!visitor && currentUser?.id) {
+          try {
+            saved = JSON.parse(localStorage.getItem(getProfilePrefsKey()) || 'null');
+          } catch (_) { saved = null; }
+        }
+
+        // Visibilité des curseurs d'opacité : uniquement Adhérent & Admin (jamais Public)
+        document.querySelectorAll('.layer-opacity-control').forEach((el) => {
+          el.classList.toggle('hidden', visitor);
+        });
+
+        // Couches UAS & Statut rouge : uniquement Admin
+        document.getElementById('layer-card-uas')?.classList.toggle('hidden', !admin);
+        document.getElementById('layer-card-interdiction')?.classList.toggle('hidden', !admin);
+        document.querySelector('[data-status-row="interdiction"]')?.classList.toggle('hidden', !admin);
+
+        // Petit bouton des couleurs/opacités des statuts : Adhérent & Admin (masqué en Public)
+        document.getElementById('btn-toggle-status-opacity')?.classList.toggle('hidden', visitor);
+        if (visitor) document.getElementById('status-opacity-panel')?.classList.add('hidden');
+
+        // Menu déroulant des statuts & surface du filtre : masqués pour l'Adhérent
+        document.getElementById('ilot-status-filter')?.classList.toggle('hidden', adherent);
+        document.getElementById('filtered-surface-box')?.classList.toggle('hidden', adherent);
+        if (adherent && uiState.statusFilter !== 'all') {
+          uiState.statusFilter = 'all';
+        }
+
+        // Application des couches IGN & Couloir selon le profil
+        LAYER_PREF_DEFS.forEach((d) => {
+          const layer = mapLayers[d.key];
+          const t = document.getElementById(d.toggleId);
+          const s = document.getElementById(d.sliderId);
+          const v = document.getElementById(d.valId);
+
+          let vis = d.defVis;
+          let pct = d.defPct;
+
+          if (adherent && d.key === 'cadastre' && !saved) {
+            vis = true; // Cadastre actif par défaut au 1er accès Adhérent
+          }
+          if (saved?.layers?.[d.key]) {
+            vis = Boolean(saved.layers[d.key].visible);
+            pct = Number.isFinite(Number(saved.layers[d.key].pct)) ? Number(saved.layers[d.key].pct) : d.defPct;
+          }
+          if (d.adminOnly && !admin) {
+            vis = false;
+          }
+
+          if (t) t.checked = vis;
+          if (s) s.value = String(pct);
+          if (v) v.textContent = `${pct}%`;
+
+          if (layer) {
+            if (vis) {
+              if (!map.hasLayer(layer)) map.addLayer(layer);
+            } else if (map.hasLayer(layer)) {
+              map.removeLayer(layer);
+            }
+            if (d.isVector) setCouloirOpacity(pct / 100);
+            else if (typeof layer.setOpacity === 'function') layer.setOpacity(pct / 100);
+          }
+        });
+
+        // Application des 3 couches parcellaires (Parcelles adhérents, Parcelles assujetties, Statut rouge)
+        const defFam = {
+          adhesionVisible: true,
+          adhesionOpacity: 1.0,
+          prospectionVisible: true,
+          prospectionOpacity: 1.0,
+          interdictionVisible: admin,
+          interdictionOpacity: 1.0
+        };
+        if (saved?.familyLayers) {
+          Object.assign(defFam, saved.familyLayers);
+        }
+
+        // Règle stricte : l'Adhérent ne peut jamais décocher "Parcelles adhérents"
+        if (adherent) {
+          defFam.adhesionVisible = true;
+          defFam.adhesionOpacity = Math.max(0.15, Number(defFam.adhesionOpacity) || 1);
+        }
+        if (!admin) {
+          defFam.interdictionVisible = false;
+        }
+
+        Object.assign(familyLayersState, defFam);
+
+        const adhToggle = document.getElementById('layer-toggle-fam-adhesion');
+        const adhSlider = document.getElementById('layer-opacity-fam-adhesion');
+        const adhVal = document.getElementById('layer-opacity-val-fam-adhesion');
+        if (adhToggle) {
+          adhToggle.checked = Boolean(familyLayersState.adhesionVisible);
+          adhToggle.disabled = adherent;
+        }
+        document.getElementById('layer-adh-locked-badge')?.classList.toggle('hidden', !adherent);
+        if (adhSlider) {
+          adhSlider.min = adherent ? '15' : '0';
+          const p = Math.round(familyLayersState.adhesionOpacity * 100);
+          adhSlider.value = String(p);
+          if (adhVal) adhVal.textContent = `${p}%`;
+        }
+
+        const prospToggle = document.getElementById('layer-toggle-fam-prospection');
+        const prospSlider = document.getElementById('layer-opacity-fam-prospection');
+        const prospVal = document.getElementById('layer-opacity-val-fam-prospection');
+        if (prospToggle) prospToggle.checked = Boolean(familyLayersState.prospectionVisible);
+        if (prospSlider) {
+          const p = Math.round(familyLayersState.prospectionOpacity * 100);
+          prospSlider.value = String(p);
+          if (prospVal) prospVal.textContent = `${p}%`;
+        }
+
+        const interToggle = document.getElementById('layer-toggle-interdiction');
+        const interSlider = document.getElementById('layer-opacity-interdiction');
+        const interVal = document.getElementById('layer-opacity-val-interdiction');
+        if (interToggle) interToggle.checked = Boolean(familyLayersState.interdictionVisible);
+        if (interSlider) {
+          const p = Math.round(familyLayersState.interdictionOpacity * 100);
+          interSlider.value = String(p);
+          if (interVal) interVal.textContent = `${p}%`;
+        }
+
+        if (adhesionLayerGroup) {
+          if (familyLayersState.adhesionVisible && !map.hasLayer(adhesionLayerGroup)) map.addLayer(adhesionLayerGroup);
+          else if (!familyLayersState.adhesionVisible && map.hasLayer(adhesionLayerGroup)) map.removeLayer(adhesionLayerGroup);
+        }
+        if (prospectionLayerGroup) {
+          if (familyLayersState.prospectionVisible && !map.hasLayer(prospectionLayerGroup)) map.addLayer(prospectionLayerGroup);
+          else if (!familyLayersState.prospectionVisible && map.hasLayer(prospectionLayerGroup)) map.removeLayer(prospectionLayerGroup);
+        }
+        if (interdictionLayerGroup) {
+          if (familyLayersState.interdictionVisible && !map.hasLayer(interdictionLayerGroup)) map.addLayer(interdictionLayerGroup);
+          else if (!familyLayersState.interdictionVisible && map.hasLayer(interdictionLayerGroup)) map.removeLayer(interdictionLayerGroup);
+        }
+        applyFamilyPanesOpacity();
+
+        // Opacités des 7 statuts par profil
+        Object.keys(STATUS_CONFIG).forEach((k) => {
+          const fallbackOp = STATUS_CONFIG[k].defaultOpacity;
+          const nextOp = (!visitor && saved?.statusOpacities && Number.isFinite(Number(saved.statusOpacities[k])))
+            ? Number(saved.statusOpacities[k])
+            : fallbackOp;
+          statusOpacities[k] = nextOp;
+          const pct = Math.round(nextOp * 100);
+          const sl = document.querySelector(`input[data-status-opacity="${k}"]`);
+          const vl = document.getElementById(`opacity-val-${k}`);
+          if (sl) sl.value = String(pct);
+          if (vl) vl.textContent = `${pct}%`;
+        });
+
+        // État replié/déplié des Outils Équipe pour cet Admin
+        if (admin) {
+          setAdminToolsCollapsed(Boolean(saved?.adminToolsCollapsed), false);
+        }
+      } finally {
+        isApplyingProfilePrefs = false;
+      }
+
+      if (typeof renderParcelsOnMapAndList === 'function') {
+        renderParcelsOnMapAndList();
+      }
+    }
+
+    // 2. MODE INFORMATION PAR DÉFAUT & GROS BOUTON « DÉCLARATION PARCELLES » (ADHÉRENT)
+    window.setAdherentDeclarationMode = function setAdherentDeclarationMode(enabled) {
+      adherentSelectionEnabled = Boolean(enabled);
+      const chk = document.getElementById('adh-select-toggle');
+      if (chk) chk.checked = adherentSelectionEnabled;
+
+      const bigBtn = document.getElementById('btn-adh-big-declare');
+      const infoBanner = document.getElementById('adh-info-mode-banner');
+      const panel = document.getElementById('adh-declaration-panel');
+
+      if (bigBtn) {
+        if (adherentSelectionEnabled) {
+          bigBtn.className = 'w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-extrabold shadow flex items-center justify-center gap-2 transition';
+          bigBtn.innerHTML = '<i class="fa-solid fa-eye"></i><span>Quitter la déclaration (revenir au mode Infos)</span>';
+        } else {
+          bigBtn.className = 'w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-extrabold shadow-md flex items-center justify-center gap-2.5 transition';
+          bigBtn.innerHTML = '<i class="fa-solid fa-plus-circle text-base"></i><span>Déclaration Parcelles</span>';
+        }
+      }
+
+      infoBanner?.classList.toggle('hidden', adherentSelectionEnabled);
+      panel?.classList.toggle('hidden', !adherentSelectionEnabled);
+
+      if (map) {
+        map.getContainer().style.cursor = (isAdherent() && adherentSelectionEnabled) ? 'crosshair' : '';
+      }
+      syncInteractivePanesPointerEvents();
+    };
+
+    // 3. REPLIEMENT DES OUTILS ADMIN & NOUVEL OUTIL « RPG+ » (PROSPECTION + ADHÉSION POUR ADHÉRENT)
+    function setAdminToolsCollapsed(collapsed, persist = true) {
+      const body = document.getElementById('admin-toolbar-body');
+      const icon = document.getElementById('icon-toggle-admin-tools');
+      if (!body) return;
+      body.classList.toggle('hidden', Boolean(collapsed));
+      if (icon) icon.style.transform = collapsed ? 'rotate(180deg)' : 'rotate(0deg)';
+      if (persist) saveCurrentProfilePreferences();
+    }
+
+    function updateAdminRpgPlusUI() {
+      const sum = summarizeSelectedCadastreList(adminSelectedRpg);
+      const liveEl = document.getElementById('rpg-admin-live-ha');
+      const metaEl = document.getElementById('tool-help-meta');
+      if (liveEl) liveEl.textContent = `${formatHa(sum.totalAreaHa)} (${sum.count} îlot${sum.count > 1 ? 's' : ''})`;
+      if (metaEl && currentTool === 'rpg_plus') metaEl.textContent = `${sum.count} îlot · ${formatHa(sum.totalAreaHa)}`;
+    }
+
+    function renderAdminRpgSelectionLayers() {
+      if (!selectionLayerGroup || currentTool !== 'rpg_plus') return;
+      selectionLayerGroup.clearLayers();
+      adminSelectedRpg.forEach((feat) => {
+        const layer = L.geoJSON(feat, {
+          pane: 'selectionPane',
+          interactive: true,
+          style: { color: '#059669', weight: 3, dashArray: '6, 4', fillColor: '#34d399', fillOpacity: 0.38 }
+        });
+        layer.on('click', (ev) => {
+          L.DomEvent.stopPropagation(ev);
+          toggleAdminRpgFeature(feat, false);
+        });
+        const p = feat.properties || {};
+        layer.bindTooltip(
+          `RPG : ${escapeHtml(p.refLabel || 'Îlot PAC')} (${escapeHtml(formatHa(p.surfaceHa || 0))}) — cliquer pour retirer`,
+          { sticky: true, className: 'ilot-map-tooltip' }
+        );
+        selectionLayerGroup.addLayer(layer);
+      });
+    }
+
+    function toggleAdminRpgFeature(feature, forceAdd = false) {
+      if (!feature?.properties) return;
+      const key = feature.properties.cadKey;
+      const idx = adminSelectedRpg.findIndex((f) => f?.properties?.cadKey === key);
+      if (idx >= 0 && !forceAdd) {
+        adminSelectedRpg.splice(idx, 1);
+        showToast(`${feature.properties.refLabel || 'Îlot PAC'} retiré.`, 'info', 2000);
+      } else if (idx < 0) {
+        adminSelectedRpg.push(feature);
+        showToast(`${feature.properties.refLabel || 'Îlot PAC'} (${formatHa(feature.properties.surfaceHa || 0)}) ajouté.`, 'success', 2000);
+      }
+      updateAdminRpgPlusUI();
+      renderAdminRpgSelectionLayers();
+    }
+
+    async function handleAdminRpgPlusPickAtLatLng(latlng) {
+      if (!map || !latlng) return;
+      if (map.getZoom() < 13) {
+        showToast('Zoomez au niveau 13+ pour cliquer un îlot PAC / RPG.', 'warning', 3200);
+        return;
+      }
+      setMapStatusPill('Lecture de l’îlot PAC (RPG IGN)…', true);
+      try {
+        const [rpgSettled, cadSettled] = await Promise.allSettled([
+          fetchRpgAtPoint(latlng.lat, latlng.lng, null, true),
+          fetchCadastreParcelAtPoint(latlng.lat, latlng.lng)
+        ]);
+        setMapStatusPill('');
+        const rpgRes = rpgSettled.status === 'fulfilled' ? rpgSettled.value : null;
+        const cadFeat = cadSettled.status === 'fulfilled' ? cadSettled.value : null;
+
+        if (!rpgRes?.feature?.geometry) {
+          showToast('Aucun îlot déclaré à la PAC (RPG) à cet endroit. Utilisez Cadastre+ pour du hors PAC.', 'warning', 4000);
+          return;
+        }
+        const simpGeom = simplifyParcelGeometry(rpgRes.feature.geometry);
+        const surfHa = computeGeojsonAreaHa(simpGeom);
+        const nomCom = cadFeat?.properties?.nom_com || '';
+        const codeInsee = cadFeat?.properties?.code_insee || '';
+        const rawId = String(rpgRes.feature.id || rpgRes.details?.idParcel || `${latlng.lat.toFixed(5)}_${latlng.lng.toFixed(5)}`).replace(/[^a-zA-Z0-9_-]/g, '_');
+        const cadSub = cadFeat?.properties?.section ? ` (${cadFeat.properties.section} ${cadFeat.properties.numero})` : '';
+        const refLabel = `PAC ${nomCom || codeInsee}${cadSub}`.trim();
+
+        toggleAdminRpgFeature({
+          type: 'Feature',
+          geometry: simpGeom,
+          properties: {
+            sourceType: 'rpg',
+            cadKey: `admin_rpg_${rawId}`,
+            nom_com: nomCom,
+            code_insee: codeInsee,
+            refLabel,
+            surfaceHa: surfHa,
+            culture: rpgRes.details?.formattedString || ''
+          }
+        }, false);
+      } catch (err) {
+        console.error('Erreur RPG+ Admin :', err);
+        setMapStatusPill('');
+        showToast('Erreur lors de la lecture du RPG IGN.', 'error');
+      }
+    }
+
+    async function createAdminIlotFromRpgSelection(initialStatus = 'a_verifier') {
+      if (!isAdmin()) return;
+      if (adminSelectedRpg.length === 0) {
+        showToast('Cliquez au moins un îlot PAC / RPG sur la carte.', 'warning');
+        return;
+      }
+      const summary = summarizeSelectedCadastreList(adminSelectedRpg);
+      if (!summary.geometry) return;
+
+      const family = getStatusFamily(initialStatus);
+      const draftParcel = {
+        id: generateParcelId(family === 'adhesion' ? 'adh' : 'ilot'),
+        isNewDraft: true,
+        user_id: null,
+        isOwner: false,
+        deleted: false,
+        status: initialStatus,
+        family,
+        name: family === 'adhesion' ? todayDateStr() : '.',
+        dateStr: todayDateStr(),
+        commune: summary.communes,
+        cadastreRef: summary.refs,
+        surfaceHa: summary.totalAreaHa,
+        culture: summary.cultures || '',
+        note: '',
+        checklist: { acces: false, obstacle: false, aero: false },
+        applicant: family === 'adhesion' ? { prenom: '', nom: '', exploitation: '', phone: '', email: '' } : null,
+        geometry: summary.geometry
+      };
+
+      adminSelectedRpg = [];
+      setAdminTool(null);
+      openIlotModalWithObject(draftParcel);
+    }
+
+    function ensureAdminApplicantPickerReady() {
+      if (!isAdmin()) return;
+      const st = document.getElementById('ilot-status')?.value || 'a_verifier';
+      const isAdh = getStatusFamily(st) === 'adhesion';
+      document.getElementById('ilot-applicant-box')?.classList.toggle('hidden', !isAdh);
+      const wrap = document.getElementById('ilot-admin-member-picker-wrap');
+      const sel = document.getElementById('ilot-admin-member-select');
+      if (!wrap || !sel) return;
+      wrap.classList.toggle('hidden', !isAdh);
+      if (!isAdh) return;
+
+      const members = getKnownAdherentDirectory().filter((m) => m.role !== 'admin');
+      const curUid = document.getElementById('ilot-linked-user-id')?.value || '';
+      sel.innerHTML = '<option value="">— Choisir un adhérent inscrit ou saisir ses coordonnées ci-dessous —</option>' +
+        members.map((m) => `<option value="${escapeHtml(m.user_id)}" ${m.user_id === curUid ? 'selected' : ''}>${escapeHtml(m.name)}${m.commune ? ` (${escapeHtml(m.commune)})` : ''} · ${escapeHtml(m.email || '')}</option>`).join('');
+
+      if (!sel._v9Bound) {
+        sel._v9Bound = true;
+        sel.addEventListener('change', () => {
+          const uid = sel.value;
+          const m = getKnownAdherentDirectory().find((x) => x.user_id === uid);
+          const hid = document.getElementById('ilot-linked-user-id');
+          if (hid) hid.value = uid || '';
+          if (m) {
+            document.getElementById('ilot-app-prenom').value = m.prenom || '';
+            document.getElementById('ilot-app-nom').value = m.nom || '';
+            document.getElementById('ilot-app-exploitation').value = m.exploitation || '';
+            document.getElementById('ilot-app-phone').value = m.phone || '';
+            document.getElementById('ilot-app-email').value = m.email || '';
+          }
+        });
+      }
+    }
+
+    // 4. RÉPARATION ZONE COULOIR + SAUVEGARDES COLLABORATIVES SUPABASE (+15% BBOX)
+    function insertPointSmartlyOnAxis(lng, lat) {
+      const pts = couloirConfig.axisLngLat;
+      const p = [Math.round(lng * 100000) / 100000, Math.round(lat * 100000) / 100000];
+      if (!Array.isArray(pts) || pts.length < 2) {
+        pts.push(p);
+        return;
+      }
+      const distKm = (a, b) => turf.distance(turf.point(a), turf.point(b), { units: 'kilometers' });
+
+      // Coût d'ajout avant le 1er point ou après le dernier
+      let bestIdx = pts.length;
+      let bestExtra = distKm(pts[pts.length - 1], p);
+      const prependCost = distKm(p, pts[0]);
+      if (prependCost < bestExtra) {
+        bestExtra = prependCost;
+        bestIdx = 0;
+      }
+      // Coût de détour sur chaque segment existant
+      for (let i = 0; i < pts.length - 1; i += 1) {
+        const detour = distKm(pts[i], p) + distKm(p, pts[i + 1]) - distKm(pts[i], pts[i + 1]);
+        if (detour < bestExtra) {
+          bestExtra = detour;
+          bestIdx = i + 1;
+        }
+      }
+      pts.splice(bestIdx, 0, p);
+    }
+
+    function syncCouloirSliderReadout() {
+      const km = Number(couloirConfig.widthKm) || DEFAULT_COULOIR_WIDTH_KM;
+      const sl = document.getElementById('couloir-radius-slider');
+      const vl = document.getElementById('couloir-radius-val');
+      const meta = document.getElementById('tool-help-meta');
+      if (sl) sl.value = String(km);
+      if (vl) vl.textContent = `${km.toLocaleString('fr-FR')} km (largeur ${(km * 2).toLocaleString('fr-FR')} km)`;
+      if (meta && currentTool === 'couloir_edit') meta.textContent = `±${km.toLocaleString('fr-FR')} km`;
+    }
+
+    function applyCouloirGeometryAndRefresh(axisLngLat, widthKm, fit15 = false) {
+      if (Array.isArray(axisLngLat) && axisLngLat.length >= 2) {
+        couloirConfig.axisLngLat = axisLngLat.map(([lng, lat]) => [Number(lng), Number(lat)]);
+      }
+      if (Number.isFinite(Number(widthKm)) && Number(widthKm) >= 1) {
+        couloirConfig.widthKm = Number(widthKm);
+      }
+      syncCouloirSliderReadout();
+      refreshCouloirOverlay();
+      if (currentTool === 'couloir_edit') renderCouloirEditHandles();
+      if (fit15 && !parseUrlGpsParams()) fitMapToActiveCouloir();
+    }
+
+    async function loadPublicDefaultCouloir(fit15 = true) {
+      if (!supabaseClient) {
+        applyCouloirGeometryAndRefresh(DEFAULT_COULOIR_AXIS_LNG_LAT, DEFAULT_COULOIR_WIDTH_KM, fit15);
+        return;
+      }
+      try {
+        const { data } = await supabaseClient
+          .from('couloirs_sauvegardes')
+          .select('*')
+          .eq('is_default', true)
+          .limit(1)
+          .maybeSingle();
+        if (data && Array.isArray(data.axis_lng_lat) && data.axis_lng_lat.length >= 2) {
+          activeCouloirSaveId = data.id;
+          applyCouloirGeometryAndRefresh(data.axis_lng_lat, Number(data.width_km) || DEFAULT_COULOIR_WIDTH_KM, fit15);
+          return;
+        }
+      } catch (_) { /* repli */ }
+      applyCouloirGeometryAndRefresh(DEFAULT_COULOIR_AXIS_LNG_LAT, DEFAULT_COULOIR_WIDTH_KM, fit15);
+    }
+
+    async function loadAdminCouloirSavesAndApplyChoice(fit15 = false) {
+      if (!supabaseClient || !isAdmin()) return;
+      try {
+        const [savesRes, choicesRes] = await Promise.all([
+          supabaseClient.from('couloirs_sauvegardes').select('*').order('created_at', { ascending: true }),
+          supabaseClient.from('couloirs_choix_admins').select('*')
+        ]);
+        couloirSavesCache = Array.isArray(savesRes.data) ? savesRes.data : [];
+        couloirAdminChoicesCache = Array.isArray(choicesRes.data) ? choicesRes.data : [];
+
+        const myChoice = couloirAdminChoicesCache.find((c) => c.user_id === currentUser?.id);
+        const chosenSave = (myChoice && couloirSavesCache.find((s) => s.id === myChoice.couloir_id))
+          || couloirSavesCache.find((s) => s.is_default)
+          || null;
+
+        if (chosenSave) {
+          activeCouloirSaveId = chosenSave.id;
+          applyCouloirGeometryAndRefresh(chosenSave.axis_lng_lat, Number(chosenSave.width_km), fit15);
+        } else if (fit15) {
+          fitMapToActiveCouloir();
+        }
+        renderCouloirSavesListUI();
+      } catch (err) {
+        console.warn('Chargement sauvegardes couloir ignoré :', err);
+      }
+    }
+
+    function getAdminShortLabel() {
+      const full = [currentProfil?.prenom, currentProfil?.nom].filter(Boolean).join(' ').trim();
+      return full || (currentUser?.email || 'Admin').split('@')[0];
+    }
+
+    function renderCouloirSavesListUI() {
+      const listEl = document.getElementById('couloir-saves-list');
+      if (!listEl) return;
+      if (couloirSavesCache.length === 0) {
+        listEl.innerHTML = '<p class="text-[10px] text-slate-400 italic">Aucune sauvegarde (exécutez le script SQL Étape 0 dans Supabase).</p>';
+        return;
+      }
+
+      listEl.innerHTML = couloirSavesCache.map((s) => {
+        const isCurrent = s.id === activeCouloirSaveId;
+        const choosers = couloirAdminChoicesCache
+          .filter((c) => c.couloir_id === s.id)
+          .map((c) => c.admin_name || 'Admin');
+
+        return `
+          <div class="rounded-lg p-2 border ${isCurrent ? 'bg-slate-800 border-amber-400' : 'bg-slate-800/60 border-slate-700'} space-y-1">
+            <div class="flex items-start justify-between gap-1.5">
+              <div class="min-w-0">
+                <p class="text-[11px] font-bold text-white truncate">
+                  ${s.is_default ? '<span class="text-amber-400 mr-1" title="Couloir affiché par défaut au Public">★ Défaut</span>' : ''}
+                  ${escapeHtml(s.name)}
+                </p>
+                <p class="text-[10px] text-slate-400">±${Number(s.width_km).toLocaleString('fr-FR')} km · par ${escapeHtml(s.author_name || 'Équipe')}</p>
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                <button type="button" data-couloir-pick="${escapeHtml(s.id)}"
+                  class="px-1.5 py-0.5 rounded ${isCurrent ? 'bg-amber-500 text-slate-950' : 'bg-slate-700 hover:bg-sky-500 text-white'} text-[10px] font-bold">
+                  ${isCurrent ? 'Actif' : 'Choisir'}
+                </button>
+                ${!s.is_default ? `<button type="button" data-couloir-default="${escapeHtml(s.id)}" title="Définir comme couloir par défaut pour le Public" class="px-1.5 py-0.5 rounded bg-slate-700 hover:bg-amber-500 text-amber-300 hover:text-slate-950 text-[10px] font-bold">★</button>` : ''}
+                ${!s.is_default ? `<button type="button" data-couloir-del="${escapeHtml(s.id)}" title="Supprimer cette proposition" class="px-1.5 py-0.5 rounded bg-slate-700 hover:bg-red-600 text-slate-300 hover:text-white text-[10px]"><i class="fa-solid fa-trash-can"></i></button>` : ''}
+              </div>
+            </div>
+            <p class="text-[10px] ${choosers.length > 0 ? 'text-emerald-300' : 'text-slate-500'}">
+              <i class="fa-solid fa-users text-[9px] mr-1"></i>${choosers.length > 0 ? `Choisi par : ${escapeHtml(choosers.join(', '))}` : 'Aucun admin positionné dessus'}
+            </p>
+          </div>
+        `;
+      }).join('');
+
+      listEl.querySelectorAll('[data-couloir-pick]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const id = btn.getAttribute('data-couloir-pick');
+          const s = couloirSavesCache.find((x) => x.id === id);
+          if (!s || !supabaseClient || !currentUser) return;
+          activeCouloirSaveId = s.id;
+          await supabaseClient.from('couloirs_choix_admins').upsert({
+            user_id: currentUser.id,
+            admin_name: getAdminShortLabel(),
+            couloir_id: s.id,
+            updated_at: new Date().toISOString()
+          }, { onConflict: 'user_id' });
+          await loadAdminCouloirSavesAndApplyChoice(true);
+          showToast(`Couloir « ${s.name} » sélectionné pour votre profil (+15%).`, 'success', 2800);
+        });
+      });
+
+      listEl.querySelectorAll('[data-couloir-default]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const id = btn.getAttribute('data-couloir-default');
+          if (!id || !supabaseClient) return;
+          const { error } = await supabaseClient.rpc('set_default_couloir_sauvegarde', { p_couloir_id: id });
+          if (error) {
+            showToast(`Erreur définition par défaut : ${error.message}`, 'error');
+            return;
+          }
+          await loadAdminCouloirSavesAndApplyChoice(false);
+          showToast('Couloir défini par défaut pour l’accueil Public.', 'success');
+        });
+      });
+
+      listEl.querySelectorAll('[data-couloir-del]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const id = btn.getAttribute('data-couloir-del');
+          if (!id || !supabaseClient) return;
+          const { error } = await supabaseClient.from('couloirs_sauvegardes').delete().eq('id', id);
+          if (!error) {
+            await loadAdminCouloirSavesAndApplyChoice(false);
+            showToast('Proposition de couloir supprimée.', 'info');
+          }
+        });
+      });
+    }
+
+    // 5. BRANCHEMENT DES SURCHARGES PROPRES & ÉCOUTEURS D'ÉVÉNEMENTS
+    function initV9Enhancements() {
+      // Surcharge syncInteractivePanesPointerEvents pour inclure rpg_plus
+      const origSyncPanes = syncInteractivePanesPointerEvents;
+      syncInteractivePanesPointerEvents = function patchedSyncPanes() {
+        origSyncPanes();
+        if (map && isAdmin() && currentTool === 'rpg_plus') {
+          ['prospectionPane', 'interdictionPane', 'adhesionPane'].forEach((n) => {
+            const p = map.getPane(n);
+            if (p) {
+              p.style.pointerEvents = 'none';
+              p.classList.add('pane-click-through');
+            }
+          });
+        }
+      };
+
+      // Surcharge cleanupPart3ToolState pour nettoyer rpg_plus
+      const origCleanupTool = cleanupPart3ToolState;
+      cleanupPart3ToolState = function patchedCleanupTool(prevTool, nextTool) {
+        if (prevTool === 'rpg_plus' && nextTool !== 'rpg_plus') {
+          adminSelectedRpg = [];
+          selectionLayerGroup?.clearLayers();
+        }
+        origCleanupTool(prevTool, nextTool);
+      };
+
+      // Surcharge setAdminTool pour gérer rpg_plus & synchroniser couloir_edit
+      const origSetAdminTool = setAdminTool;
+      setAdminTool = function patchedSetAdminTool(toolName) {
+        origSetAdminTool(toolName);
+        const actRpgPlus = document.getElementById('tool-actions-rpg-plus');
+        actRpgPlus?.classList.toggle('hidden', currentTool !== 'rpg_plus');
+
+        if (currentTool === 'rpg_plus') {
+          const btn = document.getElementById('btn-tool-rpg-plus');
+          btn?.classList.add('ring-2', 'ring-slate-900', 'bg-emerald-100');
+          const badge = document.getElementById('admin-active-tool-badge');
+          if (badge) {
+            badge.textContent = 'RPG+';
+            badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+          }
+          const t = document.getElementById('tool-help-title');
+          const txt = document.getElementById('tool-help-text');
+          if (t) t.textContent = 'Création par îlots PAC (RPG+)';
+          if (txt) txt.textContent = 'Cliquez un ou plusieurs îlots RPG (zoom ≥ 13) puis créez en Prospection ou déclarez en Adhésion pour un adhérent.';
+          updateAdminRpgPlusUI();
+          syncInteractivePanesPointerEvents();
+        } else if (currentTool === 'couloir_edit') {
+          syncCouloirSliderReadout();
+          loadAdminCouloirSavesAndApplyChoice(false);
+        }
+      };
+
+      // Mise à jour en direct du compteur #cadastre-admin-live-ha dans Cadastre+
+      const origUpdateCadHelp = updateAdminCadastreHelpUI;
+      updateAdminCadastreHelpUI = function patchedUpdateCadHelp() {
+        origUpdateCadHelp();
+        const sum = summarizeSelectedCadastreList(adminSelectedCadastre);
+        const liveEl = document.getElementById('cadastre-admin-live-ha');
+        if (liveEl) liveEl.textContent = `${formatHa(sum.totalAreaHa)} (${sum.count} parc.)`;
+      };
+
+      // Surcharge handlePart3MapClick pour router les clics de RPG+
+      const origPart3Click = handlePart3MapClick;
+      handlePart3MapClick = function patchedPart3Click(e) {
+        if (isAdmin() && currentTool === 'rpg_plus' && e?.latlng) {
+          handleAdminRpgPlusPickAtLatLng(e.latlng);
+          return;
+        }
+        origPart3Click(e);
+      };
+
+      // Surcharge setCadastreLayerActive pour respecter le profil mémorisé de l'adhérent
+      const origSetCadActive = setCadastreLayerActive;
+      setCadastreLayerActive = function patchedSetCadActive(active) {
+        if (isAdherent() && currentUser?.id && localStorage.getItem(getProfilePrefsKey())) {
+          return; // Conserve le choix déjà mémorisé par cet adhérent
+        }
+        origSetCadActive(active);
+      };
+
+      // Surcharge applyRoleUI pour appliquer systématiquement les réglages du profil actif
+      const origApplyRoleUI = applyRoleUI;
+      applyRoleUI = function patchedApplyRoleUI() {
+        origApplyRoleUI();
+        applyRoleLayersAndProfilePreferences();
+      };
+
+      // Surcharge selectSearchedCadastreParcel : active automatiquement le mode Déclaration chez l'adhérent
+      const origSelectSearched = window.selectSearchedCadastreParcel;
+      window.selectSearchedCadastreParcel = function patchedSelectSearched(cadKey) {
+        if (isAdherent() && !adherentSelectionEnabled) {
+          window.setAdherentDeclarationMode(true);
+        }
+        if (typeof origSelectSearched === 'function') origSelectSearched(cadKey);
+      };
+
+      // Gros bouton Déclaration Parcelles (Adhérent)
+      document.getElementById('btn-adh-big-declare')?.addEventListener('click', () => {
+        window.setAdherentDeclarationMode(!adherentSelectionEnabled);
+      });
+      document.getElementById('btn-adh-mode-rpg')?.addEventListener('click', () => setAdherentPickMode('rpg'));
+      document.getElementById('btn-adh-mode-cadastre')?.addEventListener('click', () => setAdherentPickMode('cadastre'));
+
+      // Repliement Outils Équipe (Admin)
+      document.getElementById('admin-toolbar-header')?.addEventListener('click', (ev) => {
+        if (ev.target.closest('button') && ev.target.closest('button').id !== 'btn-toggle-admin-tools') return;
+        const body = document.getElementById('admin-toolbar-body');
+        if (body) setAdminToolsCollapsed(!body.classList.contains('hidden'), true);
+      });
+
+      // Raccordement du bouton unique "Importer RPG par commune"
+      document.getElementById('btn-open-rpg-importer')?.addEventListener('click', () => {
+        if (!isAdmin()) return;
+        if (typeof refreshLastRpgImportBanner === 'function') refreshLastRpgImportBanner();
+        openModal('modal-rpg-import');
+      });
+
+      // Raccordement du nouveau bouton RPG+ et de ses actions Prospection / Adhésion
+      const btnRpgPlus = document.getElementById('btn-tool-rpg-plus');
+      if (btnRpgPlus && !btnRpgPlus._casdarToolBound) {
+        btnRpgPlus._casdarToolBound = true;
+        btnRpgPlus.addEventListener('click', () => setAdminTool('rpg_plus'));
+      }
+      document.getElementById('btn-rpg-create-ilot')?.addEventListener('click', () => createAdminIlotFromRpgSelection('a_verifier'));
+      document.getElementById('btn-rpg-adh-ilot')?.addEventListener('click', () => createAdminIlotFromRpgSelection('demande_adhesion'));
+      document.getElementById('btn-rpg-clear')?.addEventListener('click', () => {
+        adminSelectedRpg = [];
+        selectionLayerGroup?.clearLayers();
+        updateAdminRpgPlusUI();
+      });
+
+      // S'assurer que le sélecteur d'adhérent inscrit est prêt quand l'Admin déclare une Adhésion (RPG+ ou Cadastre+)
+      document.getElementById('ilot-status')?.addEventListener('change', ensureAdminApplicantPickerReady);
+      const ilotModal = document.getElementById('modal-ilot');
+      if (ilotModal) {
+        new MutationObserver(() => {
+          if (!ilotModal.classList.contains('hidden') && isAdmin()) {
+            setTimeout(ensureAdminApplicantPickerReady, 30);
+          }
+        }).observe(ilotModal, { attributes: true, attributeFilter: ['class'] });
+      }
+
+      // Réparation des 3 contrôles de Zone Couloir + Sauvegarde propositions
+      document.getElementById('couloir-radius-slider')?.addEventListener('input', (ev) => {
+        const km = Math.max(1, Math.min(20, parseFloat(ev.target.value) || DEFAULT_COULOIR_WIDTH_KM));
+        couloirConfig.widthKm = km;
+        syncCouloirSliderReadout();
+        refreshCouloirOverlay();
+      });
+
+      document.getElementById('btn-couloir-reset')?.addEventListener('click', () => {
+        activeCouloirSaveId = null;
+        applyCouloirGeometryAndRefresh(DEFAULT_COULOIR_AXIS_LNG_LAT, DEFAULT_COULOIR_WIDTH_KM, true);
+        renderCouloirSavesListUI();
+        showToast('Tracé direct par défaut restauré (+15%).', 'info');
+      });
+
+      document.getElementById('btn-couloir-fit-15')?.addEventListener('click', fitMapToActiveCouloir);
+
+      const couloirComInput = document.getElementById('couloir-add-commune-input');
+      const couloirComSug = document.getElementById('couloir-commune-suggestions');
+      let couloirComTimer = null;
+
+      const addCommuneObjToCouloir = async (cObj) => {
+        if (!cObj) return;
+        let coords = cObj?.centre?.coordinates;
+        if (!Array.isArray(coords) && cObj.code) {
+          const r = await fetch(`https://geo.api.gouv.fr/communes/${encodeURIComponent(cObj.code)}?fields=nom,centre`);
+          if (r.ok) {
+            const j = await r.json();
+            coords = j?.centre?.coordinates;
+          }
+        }
+        if (!Array.isArray(coords) || coords.length < 2) {
+          showToast('Coordonnées introuvables pour cette commune.', 'warning');
+          return;
+        }
+        insertPointSmartlyOnAxis(coords[0], coords[1]);
+        refreshCouloirOverlay();
+        renderCouloirEditHandles();
+        if (couloirComInput) couloirComInput.value = '';
+        couloirComSug?.classList.add('hidden');
+        showToast(`${cObj.nom || 'Commune'} ajoutée à l’axe du couloir.`, 'success', 2600);
+      };
+
+      couloirComInput?.addEventListener('input', () => {
+        const val = couloirComInput.value.trim();
+        if (couloirComTimer) clearTimeout(couloirComTimer);
+        if (val.length < 2) {
+          couloirComSug?.classList.add('hidden');
+          return;
+        }
+        couloirComTimer = setTimeout(async () => {
+          const list = await searchCommunesGeoApi(val);
+          if (!couloirComSug) return;
+          if (list.length === 0) {
+            couloirComSug.classList.add('hidden');
+            return;
+          }
+          couloirComSug.innerHTML = '';
+          list.slice(0, 8).forEach((c) => {
+            const cp = Array.isArray(c.codesPostaux) && c.codesPostaux[0] ? c.codesPostaux[0] : c.code;
+            const li = document.createElement('li');
+            li.className = 'px-2.5 py-1.5 hover:bg-slate-800 cursor-pointer flex items-center justify-between text-slate-200';
+            li.innerHTML = `<span class="font-semibold truncate">${escapeHtml(c.nom)}</span><span class="text-[10px] font-mono text-amber-300 ml-2">${escapeHtml(cp)}</span>`;
+            li.addEventListener('click', () => addCommuneObjToCouloir(c));
+            couloirComSug.appendChild(li);
+          });
+          couloirComSug.classList.remove('hidden');
+        }, 220);
+      });
+
+      document.getElementById('btn-couloir-add-commune')?.addEventListener('click', async () => {
+        const val = (couloirComInput?.value || '').trim();
+        if (!val) return;
+        const list = await searchCommunesGeoApi(val);
+        if (list.length === 0) {
+          showToast('Aucune commune trouvée pour ce code postal ou ce nom.', 'warning');
+          return;
+        }
+        await addCommuneObjToCouloir(list[0]);
+      });
+
+      document.getElementById('btn-couloir-save-new')?.addEventListener('click', async () => {
+        if (!isAdmin() || !supabaseClient || !currentUser) return;
+        const nameInput = document.getElementById('couloir-save-name-input');
+        const author = getAdminShortLabel();
+        const label = (nameInput?.value || '').trim() || `Prop. ${author} (±${couloirConfig.widthKm.toLocaleString('fr-FR')} km)`;
+
+        const { data, error } = await supabaseClient
+          .from('couloirs_sauvegardes')
+          .insert({
+            name: label,
+            axis_lng_lat: couloirConfig.axisLngLat,
+            width_km: couloirConfig.widthKm,
+            created_by: currentUser.id,
+            author_name: author,
+            is_default: false
+          })
+          .select()
+          .single();
+
+        if (error) {
+          showToast(`Sauvegarde impossible (exécutez le SQL Étape 0) : ${error.message}`, 'error');
+          return;
+        }
+
+        if (nameInput) nameInput.value = '';
+        activeCouloirSaveId = data.id;
+        await supabaseClient.from('couloirs_choix_admins').upsert({
+          user_id: currentUser.id,
+          admin_name: author,
+          couloir_id: data.id,
+          updated_at: new Date().toISOString()
+        }, { onConflict: 'user_id' });
+
+        await loadAdminCouloirSavesAndApplyChoice(true);
+        showToast(`Proposition « ${label} » enregistrée et activée pour vous.`, 'success');
+      });
+
+      // Sauvegarde automatique des réglages couches & statuts dès modification par un profil connecté
+      document.getElementById('layers-controls-container')?.addEventListener('change', saveCurrentProfilePreferences);
+      document.getElementById('layers-controls-container')?.addEventListener('input', saveCurrentProfilePreferences);
+      document.getElementById('status-opacity-panel')?.addEventListener('input', saveCurrentProfilePreferences);
+      document.getElementById('status-opacity-panel')?.addEventListener('click', (ev) => {
+        if (ev.target.closest('#btn-reset-status-opacity')) {
+          setTimeout(saveCurrentProfilePreferences, 50);
+        }
+      });
+
+      // État initial et réactions aux connexions / déconnexions (cadrage BBOX +15% Public vs Admin)
+      window.setAdherentDeclarationMode(false);
+      applyRoleLayersAndProfilePreferences();
+
+      setTimeout(() => {
+        if (!currentUser) loadPublicDefaultCouloir(true);
+        if (supabaseClient) {
+          supabaseClient.auth.onAuthStateChange((event, session) => {
+            setTimeout(async () => {
+              if (!session?.user) {
+                window.setAdherentDeclarationMode(false);
+                await loadPublicDefaultCouloir(true);
+              } else if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION') {
+                // Attendre que currentProfil soit chargé
+                setTimeout(async () => {
+                  applyRoleLayersAndProfilePreferences();
+                  if (isAdmin()) {
+                    await loadAdminCouloirSavesAndApplyChoice(true);
+                  } else if (isAdherent()) {
+                    window.setAdherentDeclarationMode(false);
+                    await loadPublicDefaultCouloir(false);
+                  }
+                }, 350);
+              }
+            }, 80);
+          });
+        }
+      }, 300);
+    }
+
+    if (document.readyState === 'loading') {
+      window.addEventListener('DOMContentLoaded', () => setTimeout(initV9Enhancements, 50));
+    } else {
+      setTimeout(initV9Enhancements, 50);
+    }
+  // =========================================================================
+    // CORRECTIF : PUBLIC SANS LISTE, ONGLETS FERMÉS & « RÉSULTAT DU FILTRE »
+    // =========================================================================
+    (function applyPublicAndFilterBoxFixes() {
+      if (window._casdarPublicFilterPatchApplied) return;
+      window._casdarPublicFilterPatchApplied = true;
+
+      document.getElementById('filter-result-box')?.remove();
+
+      if (!document.getElementById('casdar-public-clean-css')) {
+        const st = document.createElement('style');
+        st.id = 'casdar-public-clean-css';
+        st.textContent = `
+          body[data-role="visitor"] #ilots-list-container { display: none !important; }
+          #filter-result-box { display: none !important; }
+        `;
+        document.head.appendChild(st);
+      }
+
+      function closeSearchAndLayersAccordions() {
+        ['acc-search', 'acc-layers'].forEach((id) => {
+          const el = document.getElementById(id);
+          if (el) {
+            el.open = false;
+            el.removeAttribute('open');
+          }
+        });
+      }
+
+      function normalizeWorkingFilterLabel() {
+        const lbl = document.getElementById('filtered-surface-label');
+        if (!lbl) return;
+        lbl.className = 'font-bold text-slate-700 truncate';
+        const txt = (lbl.textContent || '').trim();
+        if (!txt || /^surface(\s+du\s+filtre(\s+actif)?|\s+affich[ée]e|\s+totale|\s+filtr[ée]e)?\s*:?$/i.test(txt)) {
+          lbl.textContent = 'Résultat du filtre';
+        } else if (/^surface\b/i.test(txt)) {
+          lbl.textContent = txt.replace(/^surface(\s+du\s+filtre(\s+actif)?)?/i, 'Résultat du filtre');
+        }
+      }
+
+      function syncPublicListVisibility() {
+        const role = typeof getRole === 'function' ? getRole() : 'visitor';
+        document.body.setAttribute('data-role', role);
+        document.getElementById('ilots-list-container')?.classList.toggle('hidden', role === 'visitor');
+
+        const statusSel = document.getElementById('ilot-status-filter');
+        if (statusSel) {
+          statusSel.querySelector('option[value="mine"]')?.classList.toggle('hidden', role === 'visitor');
+          statusSel.querySelector('option[value="interdiction"]')?.classList.toggle('hidden', role !== 'admin');
+        }
+        normalizeWorkingFilterLabel();
+      }
+
+      function bindPostLoadWrappers() {
+        document.getElementById('filter-result-box')?.remove();
+        closeSearchAndLayersAccordions();
+
+        if (typeof applyRoleUI === 'function' && !applyRoleUI._publicListPatched) {
+          const prevApplyRoleUI = applyRoleUI;
+          applyRoleUI = function patchedPublicApplyRoleUI() {
+            const wasRole = document.body.getAttribute('data-role');
+            prevApplyRoleUI();
+            const nextRole = typeof getRole === 'function' ? getRole() : 'visitor';
+            syncPublicListVisibility();
+            if (wasRole && wasRole !== 'visitor' && nextRole === 'visitor') {
+              closeSearchAndLayersAccordions();
+            }
+          };
+          applyRoleUI._publicListPatched = true;
+        }
+
+        if (typeof renderParcelsOnMapAndList === 'function' && !renderParcelsOnMapAndList._filterLabelPatched) {
+          const prevRender = renderParcelsOnMapAndList;
+          renderParcelsOnMapAndList = function patchedFilterLabelRender() {
+            prevRender();
+            syncPublicListVisibility();
+          };
+          renderParcelsOnMapAndList._filterLabelPatched = true;
+        }
+
+        syncPublicListVisibility();
+      }
+
+      closeSearchAndLayersAccordions();
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', () => setTimeout(bindPostLoadWrappers, 80));
+      } else {
+        setTimeout(bindPostLoadWrappers, 80);
+      }
+      window.addEventListener('load', () => setTimeout(closeSearchAndLayersAccordions, 60));
+    })();
   </script>
 </body>
 </html>
