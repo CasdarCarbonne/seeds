@@ -1980,7 +1980,7 @@
     const DEFAULT_SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRiaGJjaHVzcWt5Z2JyendqaW9nIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc1ODEwMTYsImV4cCI6MjExMzE1NzAxNn0.JEJg4nglnxzDaY4MYkybezOk0BU5xM311Tusl9kM1pQ';
     const FORMSPREE_URL = 'https://formspree.io/f/xqpbdwaq';
     const TURNSTILE_SITE_KEY = '0x4AAAAAAG4KEnq0YndcopIG';
-    const PUBLIC_APP_URL = 'https://casdarcarbonne.github.io/drone/';
+    const PUBLIC_APP_URL = 'https://casdarcarbonne.github.io/seeds/';
 
     const STORAGE_KEYS = {
       SUPABASE_URL: 'casdar_supabase_url',
@@ -16427,6 +16427,431 @@ window.moveParcelToTrash = async function moveParcelToTrash(parcelId) {
         window.addEventListener('DOMContentLoaded', () => setTimeout(bindV14Hooks, 300));
       } else {
         setTimeout(bindV14Hooks, 300);
+      }
+    })();
+
+  // =========================================================================
+    // MODULE V15 : BOUTON « DÉCLARER » DANS LE POPUP DES PARCELLES PROSPECTION
+    //              (À VÉRIFIER / VALIDÉE) SUR TÉLÉPHONE ET ORDINATEUR
+    // =========================================================================
+    (function initCasdarV15ProspectionPopupDeclare() {
+      if (window._casdarV15Applied) return;
+      window._casdarV15Applied = true;
+
+      const v15GeomToParcel = new WeakMap();
+      let v15LastProspClick = null;
+      let v15LastOtherClickTs = 0;
+      let v15LastPopupOpenTs = 0;
+
+      function isDeclarableProspectionParcel(p) {
+        return Boolean(
+          p &&
+          !p.deleted &&
+          p.family === 'prospection' &&
+          (p.status === 'a_verifier' || p.status === 'valide') &&
+          p.geometry
+        );
+      }
+
+      function indexCurrentParcelsByGeometry() {
+        (parcels || []).forEach((p) => {
+          if (p && p.geometry && typeof p.geometry === 'object') {
+            v15GeomToParcel.set(p.geometry, p);
+          }
+        });
+      }
+
+      function tagLayerTreeWithParcel(layer, parcel) {
+        if (!layer || !parcel) return;
+        layer._casdarParcel = parcel;
+        if (typeof layer.eachLayer === 'function') {
+          layer.eachLayer((child) => tagLayerTreeWithParcel(child, parcel));
+        }
+      }
+
+      function getTaggedParcelFromLayer(layer) {
+        if (!layer) return null;
+        if (layer._casdarParcel) return layer._casdarParcel;
+        if (layer._eventParents && typeof layer._eventParents === 'object') {
+          for (const parent of Object.values(layer._eventParents)) {
+            const found = getTaggedParcelFromLayer(parent);
+            if (found) return found;
+          }
+        }
+        return null;
+      }
+
+      // Action du bouton « Déclarer » : ferme le popup, sélectionne la parcelle et affiche les 4 boutons en haut à droite
+      async function declareProspectionParcelFromPopup(p) {
+        if (!isDeclarableProspectionParcel(p)) return;
+
+        let nomCom = p.commune || '';
+        let cadRef = p.cadastreRef || '';
+        if (!nomCom && typeof getGeometryCenterLatLng === 'function' && typeof fetchCadastreParcelAtPoint === 'function') {
+          const center = getGeometryCenterLatLng(p.geometry);
+          if (center) {
+            try {
+              const cad = await fetchCadastreParcelAtPoint(center.lat, center.lng);
+              if (cad?.properties) {
+                nomCom = cad.properties.nom_com || '';
+                if (!cadRef) cadRef = cad.properties.refLabel || '';
+              }
+            } catch (_) { /* ignore */ }
+          }
+        }
+
+        const surfHa = Number(p.surfaceHa) || computeGeojsonAreaHa(p.geometry);
+        const normCulture = typeof normalizeCultureFormatB === 'function'
+          ? normalizeCultureFormatB(p.culture || '')
+          : (p.culture || '');
+        const cadKey = `rpg_prosp_${p.id}`;
+        const refLabel = cadRef
+          ? `${nomCom ? `${nomCom} · ` : ''}${cadRef}`
+          : `Îlot PAC ${nomCom || ''}`.trim();
+
+        const rawFeature = {
+          type: 'Feature',
+          geometry: JSON.parse(JSON.stringify(p.geometry)),
+          properties: {
+            sourceType: 'rpg',
+            cadKey,
+            nom_com: nomCom,
+            refLabel,
+            shortChip: `PAC ${nomCom || ''}`.trim(),
+            surfaceHa: surfHa,
+            culture: normCulture
+          }
+        };
+
+        const clipped = typeof clipOutExistingAdhesionsFromSelection === 'function'
+          ? clipOutExistingAdhesionsFromSelection(rawFeature)
+          : rawFeature;
+        if (!clipped) return;
+
+        searchHighlightLayerGroup?.clearLayers();
+        map?.closePopup();
+
+        if (typeof setAdherentPickMode === 'function') setAdherentPickMode('rpg');
+        if (typeof closeMobileSidebar === 'function') closeMobileSidebar();
+        if (typeof window.setAdherentDeclarationMode === 'function') {
+          window.setAdherentDeclarationMode(true);
+        } else {
+          adherentSelectionEnabled = true;
+          if (typeof syncInteractivePanesPointerEvents === 'function') syncInteractivePanesPointerEvents();
+        }
+
+        if (typeof toggleAdherentCadastreFeature === 'function') {
+          toggleAdherentCadastreFeature(clipped, true);
+        }
+      }
+
+      // Popup de secours si aucun popup n'était rattaché au clic pour l'adhérent
+      function openFallbackProspectionPopup(p, latlng) {
+        if (!map || !p || !latlng) return;
+        const cfg = STATUS_CONFIG[p.status] || { label: p.status, badgeBg: 'bg-slate-100 text-slate-800 border-slate-300' };
+        const surfHa = Number(p.surfaceHa) || computeGeojsonAreaHa(p.geometry);
+        const canDeclare = isDeclarableProspectionParcel(p);
+
+        const bodyHtml = `
+          <div class="p-3 space-y-2 text-xs text-slate-700">
+            <div class="flex items-center justify-between gap-2">
+              <span class="px-2 py-0.5 rounded-full border text-[11px] font-bold ${escapeHtml(cfg.badgeBg || '')}">${escapeHtml(cfg.label || p.status)}</span>
+              <span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-900 font-extrabold">${escapeHtml(formatHa(surfHa))}</span>
+            </div>
+            ${p.commune ? `<p class="text-[11px] text-slate-600"><strong>Commune :</strong> ${escapeHtml(p.commune)}</p>` : ''}
+            ${p.culture ? `<p class="text-[11px] text-slate-600"><strong>Culture RPG :</strong> ${escapeHtml(p.culture)}</p>` : ''}
+            ${p.cadastreRef ? `<p class="text-[11px] text-slate-500 font-mono">${escapeHtml(p.cadastreRef)}</p>` : ''}
+            ${canDeclare ? `
+              <div class="pt-1">
+                <button type="button"
+                  class="btn-popup-adh-declare w-full py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-sm flex items-center justify-center gap-1.5 transition">
+                  <i class="fa-solid fa-file-signature"></i>
+                  <span>Déclarer</span>
+                </button>
+              </div>
+            ` : ''}
+          </div>
+        `;
+
+        const html = typeof buildDraggablePopupHtml === 'function'
+          ? buildDraggablePopupHtml('<i class="fa-solid fa-wheat-awn text-amber-300"></i><span>Parcelle du projet</span>', bodyHtml)
+          : bodyHtml;
+
+        const popup = L.popup({ autoPan: true }).setLatLng(latlng).setContent(html);
+        popup._casdarResolvedParcel = p;
+        popup.openOn(map);
+      }
+
+      function bindProspectionLayerEvents(layer, parcel) {
+        if (!layer || !parcel || layer._v15EventsBound) return;
+        layer._v15EventsBound = true;
+        tagLayerTreeWithParcel(layer, parcel);
+
+        if (parcel.family === 'prospection' && parcel.status !== 'interdiction') {
+          const onProspSelect = (ev) => {
+            v15LastProspClick = {
+              parcel,
+              latlng: ev?.latlng || null,
+              ts: Date.now()
+            };
+          };
+          layer.on('preclick', onProspSelect);
+          layer.on('click', (ev) => {
+            onProspSelect(ev);
+            const clickLatLng = ev?.latlng || (typeof getGeometryCenterLatLng === 'function' ? getGeometryCenterLatLng(parcel.geometry) : null);
+            setTimeout(() => {
+              if (
+                typeof isAdherent === 'function' &&
+                isAdherent() &&
+                !adherentSelectionEnabled &&
+                !currentTool &&
+                measureMode === null &&
+                Date.now() - v15LastPopupOpenTs > 120 &&
+                map &&
+                !map._popup &&
+                clickLatLng
+              ) {
+                openFallbackProspectionPopup(parcel, clickLatLng);
+              }
+            }, 60);
+          });
+        } else {
+          const onOtherSelect = () => {
+            v15LastOtherClickTs = Date.now();
+            v15LastProspClick = null;
+          };
+          layer.on('preclick', onOtherSelect);
+          layer.on('click', onOtherSelect);
+        }
+      }
+
+      function bindAllRenderedGroupLayers() {
+        // Associer chaque couche de prospection à sa parcelle exacte
+        if (prospectionLayerGroup && typeof prospectionLayerGroup.eachLayer === 'function') {
+          const activeProsp = (parcels || []).filter(
+            (p) => p && !p.deleted && p.family === 'prospection' && p.status !== 'interdiction' && p.geometry
+          );
+
+          prospectionLayerGroup.eachLayer((lyr) => {
+            let p = getTaggedParcelFromLayer(lyr);
+            if (!p && activeProsp.length > 0 && typeof lyr.getBounds === 'function') {
+              const b = lyr.getBounds();
+              if (b && b.isValid()) {
+                const c = b.getCenter();
+                const pt = turf.point([c.lng, c.lat]);
+                const candidates = activeProsp.filter((cand) => {
+                  try { return turf.booleanPointInPolygon(pt, turf.feature(cand.geometry)); } catch (_) { return false; }
+                });
+                if (candidates.length === 1) {
+                  p = candidates[0];
+                } else if (candidates.length > 1) {
+                  const lyrHa = typeof lyr.toGeoJSON === 'function' ? computeGeojsonAreaHa(lyr.toGeoJSON()) : 0;
+                  candidates.sort((a, b2) => Math.abs((a.surfaceHa || 0) - lyrHa) - Math.abs((b2.surfaceHa || 0) - lyrHa));
+                  p = candidates[0];
+                }
+              }
+            }
+            if (p) bindProspectionLayerEvents(lyr, p);
+          });
+        }
+
+        [adhesionLayerGroup, interdictionLayerGroup].forEach((fg) => {
+          if (!fg || typeof fg.eachLayer !== 'function') return;
+          fg.eachLayer((lyr) => {
+            const p = getTaggedParcelFromLayer(lyr) || { family: 'other', status: 'other' };
+            bindProspectionLayerEvents(lyr, p);
+          });
+        });
+      }
+
+      function resolveProspectionParcelForOpenPopup(popup, popupEl) {
+        if (!popup || !popupEl) return null;
+        if (popup._casdarTempRpgFeature) return null; // Déjà géré par le popup RPG IGN direct
+        if (popup._casdarResolvedParcel) return popup._casdarResolvedParcel;
+
+        // Exclure immédiatement les popups d'adhésion / d'adresse / de mesure / de point GPS
+        if (popupEl.querySelector('[onclick*="openIlotModalById"], [onclick*="startEditParcelGeometry"], [onclick*="moveParcelToTrash"], [onclick*="clearSearchHighlight"], [onclick*="clearGpsTargetMarker"]')) {
+          return null;
+        }
+
+        const fromSource = getTaggedParcelFromLayer(popup._source);
+        if (fromSource) {
+          return fromSource.family === 'prospection' ? fromSource : null;
+        }
+
+        const now = Date.now();
+        if (
+          v15LastProspClick &&
+          now - v15LastProspClick.ts < 600 &&
+          v15LastProspClick.ts >= v15LastOtherClickTs
+        ) {
+          return v15LastProspClick.parcel;
+        }
+
+        const ll = popup.getLatLng?.();
+        if (ll && typeof turf !== 'undefined') {
+          const pt = turf.point([Number(ll.lng), Number(ll.lat)]);
+          const hitAdhesion = (parcels || []).some((p) => {
+            if (!p || p.deleted || p.family !== 'adhesion' || !p.geometry) return false;
+            try { return turf.booleanPointInPolygon(pt, turf.feature(p.geometry)); } catch (_) { return false; }
+          });
+          if (hitAdhesion) return null;
+
+          const matchingProsp = (parcels || []).filter((p) => {
+            if (!p || p.deleted || p.family !== 'prospection' || p.status === 'interdiction' || !p.geometry) return false;
+            try { return turf.booleanPointInPolygon(pt, turf.feature(p.geometry)); } catch (_) { return false; }
+          });
+          if (matchingProsp.length > 0) return matchingProsp[0];
+        }
+
+        return null;
+      }
+
+      function injectDeclareButtonIntoProspectionPopup(popup) {
+        if (!popup || typeof isAdherent !== 'function' || !isAdherent() || adherentSelectionEnabled) return;
+        if (currentTool || measureMode !== null) return;
+
+        const el = popup.getElement?.();
+        if (!el || popup._casdarTempRpgFeature) return;
+
+        const parcel = resolveProspectionParcelForOpenPopup(popup, el);
+        if (!parcel) return;
+
+        const existingBtn = el.querySelector('.btn-popup-adh-declare');
+
+        // Retirer le bouton si le statut n'est ni « À vérifier » ni « Validée » (ex : Écartée)
+        if (!isDeclarableProspectionParcel(parcel)) {
+          if (existingBtn) existingBtn.remove();
+          return;
+        }
+
+        if (existingBtn) {
+          if (!existingBtn._v15Bound) {
+            existingBtn._v15Bound = true;
+            existingBtn.addEventListener('click', (ev) => {
+              ev.preventDefault();
+              ev.stopPropagation();
+              declareProspectionParcelFromPopup(parcel);
+            });
+          }
+          return;
+        }
+
+        const contentRoot = el.querySelector('.leaflet-popup-content .select-text') || el.querySelector('.leaflet-popup-content');
+        if (!contentRoot) return;
+
+        const wrap = document.createElement('div');
+        wrap.className = 'px-3 pb-3 pt-1';
+        wrap.innerHTML = `
+          <button type="button"
+            class="btn-popup-adh-declare w-full py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-sm flex items-center justify-center gap-1.5 transition">
+            <i class="fa-solid fa-file-signature"></i>
+            <span>Déclarer</span>
+          </button>
+        `;
+        const btn = wrap.querySelector('button');
+        if (btn) {
+          btn._v15Bound = true;
+          btn.addEventListener('click', (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            declareProspectionParcelFromPopup(parcel);
+          });
+        }
+
+        contentRoot.appendChild(wrap);
+        try { popup.update?.(); } catch (_) { /* ignore */ }
+      }
+
+      function bindV15Hooks() {
+        // 1. Intercepter L.geoJSON pour étiqueter chaque couche avec sa parcelle exacte dès sa création
+        if (window.L && typeof L.geoJSON === 'function' && !L.geoJSON._v15Patched) {
+          const origGeoJSON = L.geoJSON;
+          L.geoJSON = function v15PatchedGeoJSON(geojson, options) {
+            const pure = typeof extractPureGeometry === 'function' ? extractPureGeometry(geojson) : null;
+            const matchedParcel = pure ? v15GeomToParcel.get(pure) : null;
+            const layer = origGeoJSON.call(this, geojson, options);
+            if (matchedParcel) {
+              bindProspectionLayerEvents(layer, matchedParcel);
+            }
+            return layer;
+          };
+          L.geoJSON._v15Patched = true;
+        }
+
+        // 2. Indexer les géométries à chaque rafraîchissement de la carte
+        if (typeof renderParcelsOnMapAndList === 'function' && !renderParcelsOnMapAndList._v15Patched) {
+          const prevRender = renderParcelsOnMapAndList;
+          renderParcelsOnMapAndList = function v15PatchedRender() {
+            indexCurrentParcelsByGeometry();
+            prevRender();
+            bindAllRenderedGroupLayers();
+          };
+          renderParcelsOnMapAndList._v15Patched = true;
+        }
+
+        // 3. Permettre aussi de cliquer une 2e parcelle en prospection (À vérifier / Validée) sur grand écran même à zoom < 13
+        if (typeof handleAdherentRpgPickAtLatLng === 'function' && !handleAdherentRpgPickAtLatLng._v15Patched) {
+          const prevRpgPick = handleAdherentRpgPickAtLatLng;
+          handleAdherentRpgPickAtLatLng = async function v15PatchedRpgPick(latlng) {
+            if (map && latlng && map.getZoom() < 13 && typeof turf !== 'undefined') {
+              const pt = turf.point([Number(latlng.lng), Number(latlng.lat)]);
+              const hitProsp = (parcels || []).find((p) => {
+                if (!isDeclarableProspectionParcel(p)) return false;
+                try { return turf.booleanPointInPolygon(pt, turf.feature(p.geometry)); } catch (_) { return false; }
+              });
+              if (hitProsp) {
+                const surfHa = Number(hitProsp.surfaceHa) || computeGeojsonAreaHa(hitProsp.geometry);
+                const rawFeat = {
+                  type: 'Feature',
+                  geometry: JSON.parse(JSON.stringify(hitProsp.geometry)),
+                  properties: {
+                    sourceType: 'rpg',
+                    cadKey: `rpg_prosp_${hitProsp.id}`,
+                    nom_com: hitProsp.commune || '',
+                    refLabel: hitProsp.cadastreRef
+                      ? `${hitProsp.commune ? `${hitProsp.commune} · ` : ''}${hitProsp.cadastreRef}`
+                      : `Îlot PAC ${hitProsp.commune || ''}`.trim(),
+                    shortChip: `PAC ${hitProsp.commune || ''}`.trim(),
+                    surfaceHa: surfHa,
+                    culture: typeof normalizeCultureFormatB === 'function' ? normalizeCultureFormatB(hitProsp.culture || '') : (hitProsp.culture || '')
+                  }
+                };
+                const clipped = typeof clipOutExistingAdhesionsFromSelection === 'function'
+                  ? clipOutExistingAdhesionsFromSelection(rawFeat)
+                  : rawFeat;
+                if (clipped && typeof toggleAdherentCadastreFeature === 'function') {
+                  toggleAdherentCadastreFeature(clipped, false);
+                }
+                return;
+              }
+            }
+            return prevRpgPick(latlng);
+          };
+          handleAdherentRpgPickAtLatLng._v15Patched = true;
+        }
+
+        // 4. Injecter le bouton « Déclarer » à chaque ouverture de popup sur téléphone et ordinateur
+        if (map && !map._v15PopupBound) {
+          map._v15PopupBound = true;
+          map.on('popupopen', (e) => {
+            v15LastPopupOpenTs = Date.now();
+            if (!e?.popup) return;
+            injectDeclareButtonIntoProspectionPopup(e.popup);
+            setTimeout(() => {
+              if (map._popup === e.popup) injectDeclareButtonIntoProspectionPopup(e.popup);
+            }, 25);
+          });
+        }
+
+        indexCurrentParcelsByGeometry();
+        bindAllRenderedGroupLayers();
+      }
+
+      if (document.readyState === 'loading') {
+        window.addEventListener('DOMContentLoaded', () => setTimeout(bindV15Hooks, 320));
+      } else {
+        setTimeout(bindV15Hooks, 320);
       }
     })();
   
