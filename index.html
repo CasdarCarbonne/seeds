@@ -16431,17 +16431,16 @@ window.moveParcelToTrash = async function moveParcelToTrash(parcelId) {
     })();
 
   // =========================================================================
-    // MODULE V15 : BOUTON « DÉCLARER » DANS LE POPUP DES PARCELLES PROSPECTION
-    //              (À VÉRIFIER / VALIDÉE) SUR TÉLÉPHONE ET ORDINATEUR
+    // MODULE V15 (CORRIGÉ) : BOUTON « DÉCLARER » DANS LE POPUP DES PARCELLES
+    //                        EN PROSPECTION (À VÉRIFIER / VALIDÉE) PC & TÉL
     // =========================================================================
     (function initCasdarV15ProspectionPopupDeclare() {
-      if (window._casdarV15Applied) return;
-      window._casdarV15Applied = true;
+      if (window._casdarV15FixedApplied) return;
+      window._casdarV15FixedApplied = true;
 
       const v15GeomToParcel = new WeakMap();
       let v15LastProspClick = null;
       let v15LastOtherClickTs = 0;
-      let v15LastPopupOpenTs = 0;
 
       function isDeclarableProspectionParcel(p) {
         return Boolean(
@@ -16451,6 +16450,15 @@ window.moveParcelToTrash = async function moveParcelToTrash(parcelId) {
           (p.status === 'a_verifier' || p.status === 'valide') &&
           p.geometry
         );
+      }
+
+      function isLayerInsideGroup(layer, targetGroup) {
+        if (!layer || !targetGroup) return false;
+        if (typeof targetGroup.hasLayer === 'function' && targetGroup.hasLayer(layer)) return true;
+        if (layer._eventParents && typeof layer._eventParents === 'object') {
+          return Object.values(layer._eventParents).some((p) => p === targetGroup || isLayerInsideGroup(p, targetGroup));
+        }
+        return false;
       }
 
       function indexCurrentParcelsByGeometry() {
@@ -16481,7 +16489,6 @@ window.moveParcelToTrash = async function moveParcelToTrash(parcelId) {
         return null;
       }
 
-      // Action du bouton « Déclarer » : ferme le popup, sélectionne la parcelle et affiche les 4 boutons en haut à droite
       async function declareProspectionParcelFromPopup(p) {
         if (!isDeclarableProspectionParcel(p)) return;
 
@@ -16545,76 +16552,17 @@ window.moveParcelToTrash = async function moveParcelToTrash(parcelId) {
         }
       }
 
-      // Popup de secours si aucun popup n'était rattaché au clic pour l'adhérent
-      function openFallbackProspectionPopup(p, latlng) {
-        if (!map || !p || !latlng) return;
-        const cfg = STATUS_CONFIG[p.status] || { label: p.status, badgeBg: 'bg-slate-100 text-slate-800 border-slate-300' };
-        const surfHa = Number(p.surfaceHa) || computeGeojsonAreaHa(p.geometry);
-        const canDeclare = isDeclarableProspectionParcel(p);
-
-        const bodyHtml = `
-          <div class="p-3 space-y-2 text-xs text-slate-700">
-            <div class="flex items-center justify-between gap-2">
-              <span class="px-2 py-0.5 rounded-full border text-[11px] font-bold ${escapeHtml(cfg.badgeBg || '')}">${escapeHtml(cfg.label || p.status)}</span>
-              <span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-900 font-extrabold">${escapeHtml(formatHa(surfHa))}</span>
-            </div>
-            ${p.commune ? `<p class="text-[11px] text-slate-600"><strong>Commune :</strong> ${escapeHtml(p.commune)}</p>` : ''}
-            ${p.culture ? `<p class="text-[11px] text-slate-600"><strong>Culture RPG :</strong> ${escapeHtml(p.culture)}</p>` : ''}
-            ${p.cadastreRef ? `<p class="text-[11px] text-slate-500 font-mono">${escapeHtml(p.cadastreRef)}</p>` : ''}
-            ${canDeclare ? `
-              <div class="pt-1">
-                <button type="button"
-                  class="btn-popup-adh-declare w-full py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-sm flex items-center justify-center gap-1.5 transition">
-                  <i class="fa-solid fa-file-signature"></i>
-                  <span>Déclarer</span>
-                </button>
-              </div>
-            ` : ''}
-          </div>
-        `;
-
-        const html = typeof buildDraggablePopupHtml === 'function'
-          ? buildDraggablePopupHtml('<i class="fa-solid fa-wheat-awn text-amber-300"></i><span>Parcelle du projet</span>', bodyHtml)
-          : bodyHtml;
-
-        const popup = L.popup({ autoPan: true }).setLatLng(latlng).setContent(html);
-        popup._casdarResolvedParcel = p;
-        popup.openOn(map);
-      }
-
       function bindProspectionLayerEvents(layer, parcel) {
-        if (!layer || !parcel || layer._v15EventsBound) return;
-        layer._v15EventsBound = true;
+        if (!layer || !parcel || layer._v15FixedBound) return;
+        layer._v15FixedBound = true;
         tagLayerTreeWithParcel(layer, parcel);
 
         if (parcel.family === 'prospection' && parcel.status !== 'interdiction') {
           const onProspSelect = (ev) => {
-            v15LastProspClick = {
-              parcel,
-              latlng: ev?.latlng || null,
-              ts: Date.now()
-            };
+            v15LastProspClick = { parcel, latlng: ev?.latlng || null, ts: Date.now() };
           };
           layer.on('preclick', onProspSelect);
-          layer.on('click', (ev) => {
-            onProspSelect(ev);
-            const clickLatLng = ev?.latlng || (typeof getGeometryCenterLatLng === 'function' ? getGeometryCenterLatLng(parcel.geometry) : null);
-            setTimeout(() => {
-              if (
-                typeof isAdherent === 'function' &&
-                isAdherent() &&
-                !adherentSelectionEnabled &&
-                !currentTool &&
-                measureMode === null &&
-                Date.now() - v15LastPopupOpenTs > 120 &&
-                map &&
-                !map._popup &&
-                clickLatLng
-              ) {
-                openFallbackProspectionPopup(parcel, clickLatLng);
-              }
-            }, 60);
-          });
+          layer.on('click', onProspSelect);
         } else {
           const onOtherSelect = () => {
             v15LastOtherClickTs = Date.now();
@@ -16626,7 +16574,6 @@ window.moveParcelToTrash = async function moveParcelToTrash(parcelId) {
       }
 
       function bindAllRenderedGroupLayers() {
-        // Associer chaque couche de prospection à sa parcelle exacte
         if (prospectionLayerGroup && typeof prospectionLayerGroup.eachLayer === 'function') {
           const activeProsp = (parcels || []).filter(
             (p) => p && !p.deleted && p.family === 'prospection' && p.status !== 'interdiction' && p.geometry
@@ -16665,26 +16612,29 @@ window.moveParcelToTrash = async function moveParcelToTrash(parcelId) {
       }
 
       function resolveProspectionParcelForOpenPopup(popup, popupEl) {
-        if (!popup || !popupEl) return null;
-        if (popup._casdarTempRpgFeature) return null; // Déjà géré par le popup RPG IGN direct
-        if (popup._casdarResolvedParcel) return popup._casdarResolvedParcel;
+        if (!popup || !popupEl || popup._casdarTempRpgFeature) return null;
 
-        // Exclure immédiatement les popups d'adhésion / d'adresse / de mesure / de point GPS
-        if (popupEl.querySelector('[onclick*="openIlotModalById"], [onclick*="startEditParcelGeometry"], [onclick*="moveParcelToTrash"], [onclick*="clearSearchHighlight"], [onclick*="clearGpsTargetMarker"]')) {
+        // Exclure d'emblée les couches Adhésion, Zone rouge, Recherche, Mesure et Point GPS
+        if (popup._source) {
+          if (
+            isLayerInsideGroup(popup._source, adhesionLayerGroup) ||
+            isLayerInsideGroup(popup._source, interdictionLayerGroup) ||
+            isLayerInsideGroup(popup._source, searchHighlightLayerGroup) ||
+            isLayerInsideGroup(popup._source, measureLayerGroup) ||
+            isLayerInsideGroup(popup._source, gpsTargetLayerGroup)
+          ) {
+            return null;
+          }
+          const tagged = getTaggedParcelFromLayer(popup._source);
+          if (tagged) return tagged.family === 'prospection' ? tagged : null;
+        }
+
+        if (popupEl.querySelector('[onclick*="openIlotModalById"], [onclick*="startEditParcelGeometry"], [onclick*="moveParcelToTrash"], [onclick*="clearSearchHighlight"], [onclick*="clearGpsTargetMarker"], [onclick*="selectSearchedCadastreParcel"]')) {
           return null;
         }
 
-        const fromSource = getTaggedParcelFromLayer(popup._source);
-        if (fromSource) {
-          return fromSource.family === 'prospection' ? fromSource : null;
-        }
-
         const now = Date.now();
-        if (
-          v15LastProspClick &&
-          now - v15LastProspClick.ts < 600 &&
-          v15LastProspClick.ts >= v15LastOtherClickTs
-        ) {
+        if (v15LastProspClick && now - v15LastProspClick.ts < 800 && v15LastProspClick.ts >= v15LastOtherClickTs) {
           return v15LastProspClick.parcel;
         }
 
@@ -16714,20 +16664,21 @@ window.moveParcelToTrash = async function moveParcelToTrash(parcelId) {
         const el = popup.getElement?.();
         if (!el || popup._casdarTempRpgFeature) return;
 
+        // Réactiver le glisser-déposer de la bulle si MODULE V13 avait appelé popup.update() juste avant
+        if (typeof makePopupDraggable === 'function') makePopupDraggable(popup);
+
         const parcel = resolveProspectionParcelForOpenPopup(popup, el);
         if (!parcel) return;
 
         const existingBtn = el.querySelector('.btn-popup-adh-declare');
-
-        // Retirer le bouton si le statut n'est ni « À vérifier » ni « Validée » (ex : Écartée)
         if (!isDeclarableProspectionParcel(parcel)) {
           if (existingBtn) existingBtn.remove();
           return;
         }
 
         if (existingBtn) {
-          if (!existingBtn._v15Bound) {
-            existingBtn._v15Bound = true;
+          if (!existingBtn._v15FixedClick) {
+            existingBtn._v15FixedClick = true;
             existingBtn.addEventListener('click', (ev) => {
               ev.preventDefault();
               ev.stopPropagation();
@@ -16751,7 +16702,7 @@ window.moveParcelToTrash = async function moveParcelToTrash(parcelId) {
         `;
         const btn = wrap.querySelector('button');
         if (btn) {
-          btn._v15Bound = true;
+          btn._v15FixedClick = true;
           btn.addEventListener('click', (ev) => {
             ev.preventDefault();
             ev.stopPropagation();
@@ -16760,40 +16711,41 @@ window.moveParcelToTrash = async function moveParcelToTrash(parcelId) {
         }
 
         contentRoot.appendChild(wrap);
-        try { popup.update?.(); } catch (_) { /* ignore */ }
+
+        // IMPORTANT : ajuster la taille et la position SANS appeler popup.update() (qui effacerait le bouton)
+        try {
+          popup._updateLayout?.();
+          popup._updatePosition?.();
+          popup._adjustPan?.();
+        } catch (_) { /* ignore */ }
       }
 
-      function bindV15Hooks() {
-        // 1. Intercepter L.geoJSON pour étiqueter chaque couche avec sa parcelle exacte dès sa création
-        if (window.L && typeof L.geoJSON === 'function' && !L.geoJSON._v15Patched) {
+      function bindV15FixedHooks() {
+        if (window.L && typeof L.geoJSON === 'function' && !L.geoJSON._v15FixedPatched) {
           const origGeoJSON = L.geoJSON;
-          L.geoJSON = function v15PatchedGeoJSON(geojson, options) {
+          L.geoJSON = function v15FixedGeoJSON(geojson, options) {
             const pure = typeof extractPureGeometry === 'function' ? extractPureGeometry(geojson) : null;
             const matchedParcel = pure ? v15GeomToParcel.get(pure) : null;
             const layer = origGeoJSON.call(this, geojson, options);
-            if (matchedParcel) {
-              bindProspectionLayerEvents(layer, matchedParcel);
-            }
+            if (matchedParcel) bindProspectionLayerEvents(layer, matchedParcel);
             return layer;
           };
-          L.geoJSON._v15Patched = true;
+          L.geoJSON._v15FixedPatched = true;
         }
 
-        // 2. Indexer les géométries à chaque rafraîchissement de la carte
-        if (typeof renderParcelsOnMapAndList === 'function' && !renderParcelsOnMapAndList._v15Patched) {
+        if (typeof renderParcelsOnMapAndList === 'function' && !renderParcelsOnMapAndList._v15FixedPatched) {
           const prevRender = renderParcelsOnMapAndList;
-          renderParcelsOnMapAndList = function v15PatchedRender() {
+          renderParcelsOnMapAndList = function v15FixedRender() {
             indexCurrentParcelsByGeometry();
             prevRender();
             bindAllRenderedGroupLayers();
           };
-          renderParcelsOnMapAndList._v15Patched = true;
+          renderParcelsOnMapAndList._v15FixedPatched = true;
         }
 
-        // 3. Permettre aussi de cliquer une 2e parcelle en prospection (À vérifier / Validée) sur grand écran même à zoom < 13
-        if (typeof handleAdherentRpgPickAtLatLng === 'function' && !handleAdherentRpgPickAtLatLng._v15Patched) {
+        if (typeof handleAdherentRpgPickAtLatLng === 'function' && !handleAdherentRpgPickAtLatLng._v15FixedPatched) {
           const prevRpgPick = handleAdherentRpgPickAtLatLng;
-          handleAdherentRpgPickAtLatLng = async function v15PatchedRpgPick(latlng) {
+          handleAdherentRpgPickAtLatLng = async function v15FixedRpgPick(latlng) {
             if (map && latlng && map.getZoom() < 13 && typeof turf !== 'undefined') {
               const pt = turf.point([Number(latlng.lng), Number(latlng.lat)]);
               const hitProsp = (parcels || []).find((p) => {
@@ -16828,19 +16780,17 @@ window.moveParcelToTrash = async function moveParcelToTrash(parcelId) {
             }
             return prevRpgPick(latlng);
           };
-          handleAdherentRpgPickAtLatLng._v15Patched = true;
+          handleAdherentRpgPickAtLatLng._v15FixedPatched = true;
         }
 
-        // 4. Injecter le bouton « Déclarer » à chaque ouverture de popup sur téléphone et ordinateur
-        if (map && !map._v15PopupBound) {
-          map._v15PopupBound = true;
+        if (map && !map._v15FixedPopupBound) {
+          map._v15FixedPopupBound = true;
           map.on('popupopen', (e) => {
-            v15LastPopupOpenTs = Date.now();
             if (!e?.popup) return;
             injectDeclareButtonIntoProspectionPopup(e.popup);
             setTimeout(() => {
               if (map._popup === e.popup) injectDeclareButtonIntoProspectionPopup(e.popup);
-            }, 25);
+            }, 30);
           });
         }
 
@@ -16849,9 +16799,9 @@ window.moveParcelToTrash = async function moveParcelToTrash(parcelId) {
       }
 
       if (document.readyState === 'loading') {
-        window.addEventListener('DOMContentLoaded', () => setTimeout(bindV15Hooks, 320));
+        window.addEventListener('DOMContentLoaded', () => setTimeout(bindV15FixedHooks, 340));
       } else {
-        setTimeout(bindV15Hooks, 320);
+        setTimeout(bindV15FixedHooks, 340);
       }
     })();
   
